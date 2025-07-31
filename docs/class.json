@@ -8,12 +8,8 @@
 		"meta:resourceType",
 		"allOf"
 	],
-	"$id": {
-		"type": "string"
-	},
-	"title": {
-		"type": "string"
-	},
+	"$id": "string",
+	"title": "string",
 	"meta:resourceType": {
 		"type": "string",
 		"const": "class"
@@ -69,6 +65,9 @@
         "type": "string"
     },
 	"$defs": {
+        "propertyNames":{
+            "pattern":"[A-Za-z0-9_]"
+        },
 		"type": {
 			"type": "string"
 		},
