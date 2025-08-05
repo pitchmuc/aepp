@@ -1,6 +1,7 @@
 {
 	"$schema": "https://json-schema.org/draft/2020-12/schema",
 	"type": "object",
+	"$id":"fieldgroup-json",
 	"required": [
 		"title",
 		"$id",
@@ -8,13 +9,34 @@
 		"meta:intendedToExtend",
 		"meta:resourceType"
 	],
-	"$id": "string",
-	"meta:altId": "string",
-	"title": "string",
-	"description": "string",
-	"meta:resourceType": {
-		"type": "string",
-		"const": "mixins"
+	"properties":{
+		"$id": {"type":"string"},
+		"meta:altId": {"type":"string"},
+		"title": {"type":"string"},
+		"description": {"type":"string"},
+		"meta:resourceType": {
+			"type": "string",
+			"const": "mixins"
+		},
+		"meta:extends": {
+		"type": "array"
+		},
+		"meta:tenantNamespace":{
+			"type": "array"
+		},
+		"meta:intendedToExtend": {
+			"type": "array"
+		},
+		"version": "string",
+		"definitions":{
+			"type":"object",
+			"$ref":"#/$defs"
+		},
+		"properties": {
+			"type": "object",
+			"$ref":"#/defs"
+		},
+		"additionalProperties":true
 	},
 	"allOf": [{
 		"type": "array",
@@ -30,39 +52,17 @@
 			}
 		}
 	}],
-    "definitions":{
-        "type":"object",
-        "properties":{
-            "property":{
-                "type":"object",
-                "$ref":"#/$defs"
-            },
-            "propertyNames":{
-                "pattern":"[A-Za-z0-9_]"
-            }
-        }
-    },
-	"properties": {
-		"type": "object",
-        "$ref":"#/defs"
-	},
-	"meta:extends": {
-		"type": "array"
-	},
-	"meta:tenantNamespace":"string",
-	"meta:intendedToExtend": {
-		"type": "array"
-	},
-	"version": "string",
     "$defs":{
         "propertyNames":{
             "pattern":"[A-Za-z0-9_]"
         },
-		"type": {
-			"type": "string"
-		},
+		"type": "object",
 		"description": "A field definition that can represent object, array, or primitive.",
 		"properties": {
+			"properties": {
+				"$ref": "#/$defs",
+				"additionalProperties": true
+			},
 			"type": {
 				"type": "string",
 				"enum": [
@@ -169,15 +169,14 @@
 			"meta:xedConverted": {
 				"type": "boolean"
 			},
-			"properties": {
-				"$ref": "#/$defs/fieldDefinition",
-				"additionalProperties": true
-			},
 			"items": {
-				"$ref": "#/$defs/fieldDefinition"
+				"$ref": "#/$defs/"
 			},
 			"note": {
 				"type": "string"
+			},
+			"$ref":{
+				"type":"string"
 			},
 			"additionalProperties": true
 		}
