@@ -26,6 +26,13 @@ python -m aepp.cli -cf my_config_file.json -sx prod
 prod> build_graph -ex True ## build the graph and export it to a turtle file
 ```
 
+The graph now includes dataset Query Service table-name metadata and selected Profile snapshots. By default, only datasets with positive data lake storage are included. To include empty datasets as well, use:
+
+```text
+prod> build_graph --has_data False --enabled False --detail True --export True
+```
+
+The explicit boolean values are required. See the [CLI graph reference](./cli.md#build_graph) for the filters and [snapshot query example](#query-dataset-metadata-and-profile-snapshots) below. Rebuild older Turtle exports to add this metadata.
 
 ### Notebook approach 
 
@@ -227,6 +234,8 @@ gemini mcp add AEP-turtle-graph python "C:\Users\piccini\Documents\Clients\clien
 ### Adding the dictionary to the AI model
 
 In aepp, the knowledge graph documentation is providing the different descriptions available for the entities and their predicates. This is a dictionary that can be used to provide more context to the AI model. The dictionary is available in this section: [Knowledge Graph Ontology](./knowledge-graph.md#Ontology).
+
+When updating an existing MCP setup, refresh its ontology document or embedded description from that section so the AI model knows about `CATALOG.tableName`, `PROFILE.snapshot` and `PROFILE.mergePolicyId`. Rebuild and export older graphs to populate these triples; updating the ontology text alone does not add them to an existing Turtle file.
 
 There are several ways to integrates this ontology explanation.
 

@@ -72,10 +72,10 @@ Once instantiated, the `KnowledgeGraph` object exposes the following attributes:
 
 ### buildGraph
 
-Crawls the sandbox (classes, schemas, field groups, data types, datasets, ingestion flows, identities, merge policies, audiences) and returns the populated `rdflib.Graph`. The result is also cached on `self.global_graph`.\
+Crawls the sandbox (classes, schemas, field groups, data types, datasets, Profile snapshots, ingestion flows, identities, merge policies, audiences) and returns the populated `rdflib.Graph`. The result is also cached on `self.global_graph`.\
 Arguments:
-* hasData : OPTIONAL : if True, retrieves information based on datasets that contains data. Default `True`.
-* detail : OPTIONAL : if True, adds row-level information for each schema (field paths, `xdmType`, identity field, primary key, description, ...). Default `True`.
+* hasdata : OPTIONAL : if True, filters datasets to those with a data lake storage size greater than zero. This also applies to Profile snapshot datasets. Default `True`.
+* detail : OPTIONAL : if True, adds field-level schema information (observable field paths, `xdmType`, identity metadata, descriptions, ...), including observable paths from selected Profile snapshot schemas. Default `True`.
 * enabled : OPTIONAL : if True, filters datasets down to the ones enabled for Profile and/or Identity. Default `False`.\
 Possible kwargs: 
 * verbose : OPTIONAL : if True, prints progress messages to the console. Default `False`.
@@ -84,6 +84,8 @@ Possible kwargs:
 ```python
 myGraph.buildGraph(enabled=True, detail=True)
 ```
+
+Dataset metadata includes Query Service table-name information. Selected Profile snapshot datasets also carry a snapshot marker and a link to their merge policy. These dataset-level triples are added even with `detail=False`; only the field-path enrichment requires `detail=True`. See [Dataset metadata and Profile snapshots](#dataset-metadata-and-profile-snapshots) for the predicates and selection rules.
 
 ### buildSchemaRelationships
 
@@ -316,7 +318,7 @@ The most relevant predicates used across the graph:
 | `DCTERMS.title` | dataset / merge policy title |
 | `SANDBOX.contains` | sandbox contains a top-level family (schema, catalog, flows, audiences, profile, identity) or a dataset/flow |
 | `PROFILE.contains` | the Profile Node contains the `UPS`/`UIS` sub-containers, the `MERGE_POLICIES` sub-container, and any dataset enabled for Profile/Identity |
-| `XDM.contains` | The Schema Node contains classes, a schema contains a field path (`detail=True`) |
+| `XDM.contains` | The Schema Node contains classes and selected Profile snapshot schemas; a schema contains a field path (`detail=True`) |
 | `XDM.implements` | a schema implements a class and Field Groups, a dataset implements a schema |
 | `XDM.relationship` | a schema (or field path) has a lookup/relationship to another schema, or to an identity namespace |
 | `XDM.defines_on` | a field group defines a field path, and the reverse link (`detail=True`) |
@@ -330,11 +332,14 @@ The most relevant predicates used across the graph:
 | `IDENTITY.counts` | number of full IDs in an identity namespace |
 | `IDENTITY.linked` | a schema (or a dataset via profile) is linked to an identity namespace |
 | `CATALOG.contains` | The Catalog containing the different datasets |
-| `CATALOG.hasData` | a field path has ingested data (`detail=True`) |
+| `CATALOG.hasData` | a field path has ingested data, including observable Profile snapshot fields (`detail=True`) |
 | `CATALOG.rows` | number of data lake rows in a dataset |
+| `CATALOG.tableName` | Query Service table-name metadata for a dataset |
 | `PROFILE.participates`| a dataset can participates in `UPS` or `UIS` |
 | `PROFILE.counts` | number of profiles in a dataset |
 | `PROFILE.linked` | a dataset is linked to the Profile Node if it has been enabled |
+| `PROFILE.snapshot` | marks a selected Profile snapshot dataset with the boolean literal `true`; no `false` marker is emitted |
+| `PROFILE.mergePolicyId` | links a selected Profile snapshot dataset to its merge policy URI, `PROFILE["MERGE_POLICIES/{id}"]`; the object is not a literal ID |
 | `PROFILE.schema` | the XDM schema name a merge policy applies to |
 | `PROFILE.activeOnEdge` | whether a merge policy is the one currently active on edge (boolean) |
 | `PROFILE.default` | whether a merge policy is the sandbox's default merge policy (boolean) |
@@ -376,8 +381,10 @@ graph TD
     MergePolicyId -->|default| True
     MergePolicyId -->|policyType| timestampOrdered
     XDM --> Class
+    XDM -->|contains| SnapshotSchema["Profile snapshot schema (union)"]
     Schema -->|implements| Class
     Schema --> Path["Path (field path)"]
+    SnapshotSchema -->|contains| Path
     Schema -->|implements| FieldGroup
     Schema -->|relationship| Schema
     FieldGroup -->|defines| Path
@@ -391,9 +398,14 @@ graph TD
     Path -->|origin| FieldGroup
     Path -->|origin| DataType
     Path -->|usedIn| FlowId
-    Path -->
     Catalog -->|contains| Dataset
+    Catalog -->|contains| SnapshotDataset["Profile snapshot dataset"]
     Dataset -->|implements| Schema
+    Dataset -->|tableName| TableName["Query Service table-name metadata"]
+    SnapshotDataset -->|implements| SnapshotSchema
+    SnapshotDataset -->|tableName| TableName
+    SnapshotDataset -->|snapshot| True
+    SnapshotDataset -->|mergePolicyId| MergePolicyId
     Dataset -->|linked| UIS
     Dataset -->|linked| UPS
     Flows --> |contains| SourceFlows
