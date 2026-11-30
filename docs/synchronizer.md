@@ -151,6 +151,12 @@ Removing a reference changes the schema's field-group membership; it does not de
 Audiences can also be updated to reflect the changes made in the base sandbox.
 If an audience is synchronized and it already exists in the target sandbox, the synchronizer will update the audience definition in the target sandbox to reflect the definition in the base sandbox.
 
+### Notes on identity namespace casing
+
+Identity namespace codes are matched and cached case-insensitively, but descriptor payloads preserve the code returned by the **target sandbox**. Both `xdm:descriptorIdentity` and `xdm:descriptorReferenceIdentity` use the target namespace's original `code`, rather than the lowercased cache key or the source namespace's spelling.
+
+For example, a source code `customerid` can match an existing target namespace `CustomerId`; new descriptors in that target use `CustomerId`. Newly created namespaces are cached from the API response so subsequent descriptor creation also uses the target-returned code. Existing matching descriptors are reused.
+
 ### Notes on Merge Policies synchronization
 
 When creating a merge policy, if the merge policy is of type `dataSetPrecedence`, the synchronizer will automatically map the dataset IDs from the base sandbox to the target sandbox.\
