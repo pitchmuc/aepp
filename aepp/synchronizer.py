@@ -983,9 +983,12 @@ class Synchronizer:
                     if len(existing_identity_descs) == 0: ## identity descriptor does not exists in target schema
                         def_identity = [el for el in baseIdentities if el['code'].lower() == baseIdentityNS][0]
                         self.__syncIdentity__(def_identity,verbose=verbose)
+                        target_identity = self.dict_targetComponents[
+                            targetSchemaManager.sandbox
+                        ]['identities'][def_identity['code'].lower()]
                         new_desc = targetSchemaManager.createDescriptorOperation(descType=descType,
                                                                             completePath=baseDescriptor['xdm:sourceProperty'],
-                                                                            identityNSCode=baseIdentityNS,
+                                                                            identityNSCode=target_identity['code'],
                                                                             identityPrimary=baseDescriptor['xdm:isPrimary'],
                                                                             )
                         res = targetSchemaManager.createDescriptor(new_desc)
@@ -1113,9 +1116,12 @@ class Synchronizer:
                     self.__syncIdentity__(def_identity,verbose=verbose)
                     target_referenceIdentity = [desc for desc in target_descriptors if desc['@type'] == 'xdm:descriptorReferenceIdentity']
                     if baseDescriptor['xdm:sourceProperty'] not in [el['xdm:sourceProperty'] for el in target_referenceIdentity]: ## descriptor does not exists in target
+                        target_identity = self.dict_targetComponents[
+                            targetSchemaManager.sandbox
+                        ]['identities'][def_identity['code'].lower()]
                         new_desc = targetSchemaManager.createDescriptorOperation(descType=descType,
                                                                         completePath=baseDescriptor['xdm:sourceProperty'],
-                                                                        identityNSCode=baseDescriptor['xdm:identityNamespace'],
+                                                                        identityNSCode=target_identity['code'],
                                                                         )
                         res = targetSchemaManager.createDescriptor(new_desc)
                         if '@id' not in res.keys():
@@ -1272,7 +1278,7 @@ class Synchronizer:
                     identityDef = {'name':identityDefiniton['name'],'code':identityDefiniton['code'],'namespaceType':identityDefiniton['namespaceType'],"idType":identityDefiniton['idType'],'description':identityDefiniton.get('description','')}
                     res = targetIdentity.createIdentity(dict_identity=identityDef)
                     if 'code' in res.keys():
-                        self.dict_targetComponents[target]['identities'][code_base_identity] = identityDef
+                        self.dict_targetComponents[target]['identities'][code_base_identity] = res
                     else:
                         print(res)
                         raise Exception("the identity could not be created in the target sandbox")
