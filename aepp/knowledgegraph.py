@@ -114,11 +114,16 @@ class KnowledgeGraph:
 
     def buildGraph(self,hasdata:bool=True,detail:bool=True,enabled:bool=False,**kwargs) -> Graph:
         """
-        Crawl the sandbox and populate the triple store.
+        Crawl the sandbox and return an RDF graph, also cached as global_graph.
+        Dataset metadata includes CATALOG.tableName. Selected Profile snapshots
+        include PROFILE.snapshot and a PROFILE.mergePolicyId link.
         Arguments:
-            hasdata : OPTIONAL : Filters to dataset with ingested data. Default True.
-            detail : OPTIONAL : Provide additional information on row level for schema (default True)
+            hasdata : OPTIONAL : Only include datasets with positive data lake storage, including snapshots. Default True.
+            detail : OPTIONAL : Include schema field paths, including observable snapshot paths. Default True.
             enabled : OPTIONAL : Filters to dataset enabled for Profile (Profile or Identity). Default False.
+        Possible kwargs:
+            verbose : OPTIONAL : Print graph-building progress. Default False.
+        Snapshot discovery uses defaultOnly=True; dataset filters still apply.
         """
         if kwargs.get('verbose',False) == True:
             print(f"retrieving classes, descriptors, datasets, flows and audiences for sandbox {self.sandbox}")
@@ -128,6 +133,7 @@ class KnowledgeGraph:
         dict_id_title = {el['$id']:el['title'] for el in full_list_classes}
         descriptors:list = self.schemaAPI.getDescriptors()
         datasets:list = self.catalogAPI.getDataSets(output="list")
+        snapshots:list = self.catalogAPI.getProfileSnapshotDatasets(explicitMergePolicy=True,flatten=True,defaultOnly=True)
         if hasdata:
             df_datasets:pd.DataFrame = self.catalogAPI.data.infos[self.catalogAPI.data.infos.datalake_storageSize>0].copy()
         else: 
@@ -139,7 +145,9 @@ class KnowledgeGraph:
         if enabled:
             df_datasets = df_datasets[df_datasets.profileEnabled |df_datasets.identityEnabled ].copy()
         list_obs_schemas = self._build_observable_schema_(df_datasets["id"].tolist())
+        list_obs_snapshots = self._build_observable_schema_([snapshot['id'] for snapshot in snapshots])
         dict_schemaId_obs = {el['observableSchema'].get('$id'):el for el in list_obs_schemas if el['observableSchema'].get('$id') is not None}
+        dict_snapshot_obs = {el['observableSchema'].get('$id'):el for el in list_obs_snapshots if el['observableSchema'].get('$id') is not None}
         if hasdata:
             list_of_schema = df_datasets[(~df_datasets.schemaId.str.contains('__union',na=False)) & (df_datasets.schemaId.str.contains(self.tenant,na=False))]["schemaId"].unique().tolist()## removing Snapshots and OOTB
         else:
@@ -290,6 +298,7 @@ class KnowledgeGraph:
                 graph.add((self.CATALOG[row['id']], self.SCHEMA.implements, URIRef(row['schemaId'])))
                 graph.add((self.CATALOG[row['id']], DCTERMS.title, Literal((row.get('name')))))
                 graph.add((self.CATALOG[row['id']], self.CATALOG.rows, Literal(row.get('datalake_rows'),datatype=XSD.integer)))
+                graph.add((self.CATALOG[row['id']], self.CATALOG.tableName, Literal(self.catalogAPI.data.table_names.get(row.get('name')),datatype=XSD.string)))
                 if row['profileEnabled']:
                     graph.add((PROFILE_NODE,self.PROFILE.contains,self.CATALOG[row['id']]))
                     graph.add((self.CATALOG[row['id']],self.PROFILE.linked, PROFILE_NODE))
@@ -297,6 +306,25 @@ class KnowledgeGraph:
                 if row['identityEnabled']:
                     graph.add((self.CATALOG[row['id']],self.PROFILE.linked, PROFILE_NODE))
                     graph.add((self.CATALOG[row['id']],self.PROFILE.participates,self.PROFILE.UIS))
+                if row['id'] in [snapshot['id'] for snapshot in snapshots]:
+                    snapshot_info = next((snapshot for snapshot in snapshots if snapshot['id'] == row['id']), None)
+                    merge_policy_id = [el for el in snapshot_info['tags']['unifiedProfile'] if el.startswith('mergePolicyId:')]
+                    merge_policy_id = merge_policy_id[0].split(':')[1] if merge_policy_id else None
+                    schema_id = snapshot_info['schemaRef']['id']
+                    graph.add((SCHEMA_NODE, self.SCHEMA.contains, URIRef(schema_id)))
+                    graph.add((self.CATALOG[row['id']], self.PROFILE.snapshot, Literal(True,datatype=XSD.boolean)))
+                    graph.add((self.CATALOG[row['id']], self.PROFILE.mergePolicyId, self.PROFILE[f"MERGE_POLICIES/{merge_policy_id}"]))
+                    if detail == True:
+                        obs_manager = catalog.ObservableSchemaManager(dict_snapshot_obs[schema_id])
+                        df_schema = obs_manager.to_dataframe()
+                        def assign_path_schema(row):
+                            graph.add((URIRef(schema_id), self.SCHEMA.contains, self.SCHEMA[row['path'].replace('{}', '').replace('[]', '')]))
+                            graph.add((self.SCHEMA[row['path'].replace('{}', '').replace('[]', '')], self.SCHEMA.usedIn,URIRef(schema_id)))
+                            graph.add((self.SCHEMA[row['path'].replace('{}', '').replace('[]', '')], RDFS.label, Literal(row['title'])))
+                            graph.add((self.SCHEMA[row['path'].replace('{}', '').replace('[]', '')], RDF.type, self.SCHEMA.path))
+                            graph.add((self.SCHEMA[row['path'].replace('{}', '').replace('[]', '')],self.SCHEMA.xdmType , Literal(row['xdmType'])))
+                            graph.add((self.SCHEMA[row['path'].replace('{}', '').replace('[]', '')],self.CATALOG.hasData , Literal(True)))
+                        df_schema.apply(assign_path_schema, axis=1)
             for element in self.__dataset_preview__:
                 graph.add((self.CATALOG[element.get('value')],self.PROFILE.counts, Literal(element.get('fullIDsCount'),datatype=XSD.integer)))
                 graph.add((self.CATALOG[element.get('datasetId')],self.PROFILE.participates,self.PROFILE.UPS))
