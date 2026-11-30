@@ -17,6 +17,13 @@ Alternatively, you can use the docstring in the methods to have more information
     - [Journeys](#journeys)
       - [getJourneys](#getjourneys)
       - [getJourney](#getjourney)
+    - [Decisioning](#decisioning)
+      - [Decision items](#decision-items)
+      - [Item collections](#item-collections)
+      - [Selection strategies](#selection-strategies)
+      - [Eligibility rules](#eligibility-rules)
+      - [Ranking formulas](#ranking-formulas)
+      - [Experience Decisioning placements](#experience-decisioning-placements)
     - [Endpoint Capping](#endpoint-capping)
       - [getCappings](#getcappings)
       - [getCapping](#getcapping)
@@ -103,6 +110,7 @@ Adobe Journey Optimizer (AJO) is an application built on top of Adobe Experience
 The AJO module in `aepp` provides access to multiple AJO API capabilities, including:
 
 - **Journeys**: Retrieve and manage journey definitions.
+- **Decisioning**: Manage decision items, item collections, selection strategies, eligibility rules, ranking formulas, and Experience Decisioning placements.
 - **Capping & Throttling**: Configure rate limits on external endpoints used in actions and data sources.
 - **Campaigns**: Manage campaign definitions, versions, messages, and publishing.
 - **Message Execution**: Trigger unitary and audience-based message executions, including scheduled and high-throughput scenarios.
@@ -155,6 +163,7 @@ Once you have instantiated the `AJO` class, you have access to some attributes:
 * header : provides the default header which is used for the requests
 * loggingEnabled : if the logging capability has been used
 * endpoint : the default endpoint used for all methods
+* endpoint_offer_decisioning : the Offer Library persistence endpoint used by Decisioning methods (`/data/core/dps`)
 
 ## AJO methods
 
@@ -174,6 +183,207 @@ Returns the details of a specific journey.\
 Arguments:
 * journeyId : REQUIRED : The unique identifier of the journey to retrieve.
 * include : OPTIONAL : Comma-separated list of additional data to include in the response (e.g., `"campaigns,surfaces,rulesets"`).
+
+---
+
+### Decisioning
+
+These methods cover the operations in the [Decisioning API developer guide](https://experienceleague.adobe.com/en/docs/journey-optimizer/using/decisioning/experience-decisioning/experience-decisioning-api-reference/getting-started).
+They use the existing connector, authentication, and sandbox configuration with the `/data/core/dps` persistence endpoint.
+
+* prop : OPTIONAL : A property expression or a list of expressions combined with AND. Pass unencoded values, for example `"name==Welcome offers"` or `["name~Welcome.*", "description!=expired"]`.
+* orderBy : OPTIONAL : Sort properties, comma-separated. Prefix a property with `-` for descending order, for example `"-modified,name"`.
+* limit : OPTIONAL : Page size sent to the API, default `100`. This does not cap the total number of returned resources.
+
+These 29 operations are available through the Python `AJO` class; there are no corresponding Decisioning CLI commands.
+
+Create methods take the full `data` dictionary without removing custom attributes.
+PATCH methods take a non-empty list of JSON Patch dictionaries, except `patchEligibilityRule`, which also accepts the dictionary payload shown in Adobe's reference.
+PUT methods take a dictionary. Mutation methods return the connector response unchanged; delete methods return the HTTP status code on success or the API error response on failure.
+
+#### Decision items
+
+Every decision item method requires `schemaId`, the **full URI** of the tenant's **Personalized Offer Items - Experience Decisioning** schema, for example `https://ns.adobe.com/yourtenant/schemas/your-schema-id`.
+It is sent in the request-local `x-schema-id` header using a `privateHeader` deep copy, without changing the instance headers.
+
+| Method | HTTP operation | Required arguments |
+| --- | --- | --- |
+| `getDecisionItems` | `GET /offer-items` | `schemaId`; also accepts the shared list arguments |
+| `getDecisionItem` | `GET /offer-items/{ID}` | `itemId`, `schemaId` |
+| `createDecisionItem` | `POST /offer-items` | `data`, `schemaId` |
+| `patchDecisionItem` | `PATCH /offer-items/{ID}` | `itemId`, `data`, `schemaId` |
+| `deleteDecisionItem` | `DELETE /offer-items/{ID}` | `itemId`, `schemaId` |
+
+```python
+schema_id = "https://ns.adobe.com/yourtenant/schemas/your-schema-id"
+items = myAjo.getDecisionItems(
+    schemaId=schema_id,
+    prop="_experience.decisioning.offeritem.lifecycleStatus==approved",
+    orderBy="-modified",
+)
+
+# decision_item_payload contains the standard XDM fields and any tenant attributes.
+created = myAjo.createDecisionItem(data=decision_item_payload, schemaId=schema_id)
+item = myAjo.getDecisionItem(itemId=created["id"], schemaId=schema_id)
+myAjo.patchDecisionItem(
+    itemId=created["id"],
+    schemaId=schema_id,
+    data=[{
+        "op": "replace",
+        "path": "/_experience/decisioning/decisionitem/itemName",
+        "value": "Updated welcome offer",
+    }],
+)
+```
+
+See `createDecisionItem`'s docstring for a payload example. Decision item attributes are nested under `_experience.decisioning`, alongside any tenant-specific attributes.
+
+#### Item collections
+
+| Method | HTTP operation | Required arguments |
+| --- | --- | --- |
+| `getItemCollections` | `GET /item-collections` | None; accepts the shared list arguments |
+| `getItemCollection` | `GET /item-collections/{ID}` | `collectionId` |
+| `createItemCollection` | `POST /item-collections` | `data` |
+| `patchItemCollection` | `PATCH /item-collections/{ID}` | `collectionId`, `data` |
+| `deleteItemCollection` | `DELETE /item-collections/{ID}` | `collectionId` |
+
+The create payload includes `name`, `description`, and `constraints`.
+Each constraint identifies an `itemCatalogId` and a JSON-serialized `uiModel` defining the item filter.
+
+```python
+import json
+
+collection = myAjo.createItemCollection(data={
+    "name": "Welcome offers",
+    "description": "Offers for new customers",
+    "constraints": [{
+        "itemCatalogId": "itemCatalog1234",
+        "uiModel": json.dumps({
+            "operator": "equals",
+            "value": {
+                "left": "_experience.decisioning.decisionitem.itemName",
+                "right": "Welcome offer",
+            },
+        }),
+    }],
+})
+myAjo.patchItemCollection(
+    collectionId=collection["id"],
+    data=[{"op": "replace", "path": "/name", "value": "Updated collection"}],
+)
+```
+
+#### Selection strategies
+
+| Method | HTTP operation | Required arguments |
+| --- | --- | --- |
+| `getSelectionStrategies` | `GET /selection-strategies` | None; accepts the shared list arguments |
+| `getSelectionStrategy` | `GET /selection-strategies/{ID}` | `strategyId` |
+| `createSelectionStrategy` | `POST /selection-strategies` | `data` |
+| `patchSelectionStrategy` | `PATCH /selection-strategies/{ID}` | `strategyId`, `data` |
+| `deleteSelectionStrategy` | `DELETE /selection-strategies/{ID}` | `strategyId` |
+
+```python
+strategy = myAjo.createSelectionStrategy(data={
+    "name": "Welcome strategy",
+    "description": "Select welcome offers by priority",
+    "rank": {"priority": 1, "order": {"orderEvaluationType": "static"}},
+    "profileConstraint": {"profileConstraintType": "none"},
+    "optionSelection": {"filter": collection["id"]},
+})
+```
+
+#### Eligibility rules
+
+| Method | HTTP operation | Required arguments |
+| --- | --- | --- |
+| `getEligibilityRules` | `GET /offer-rules` | None; accepts the shared list arguments |
+| `getEligibilityRule` | `GET /offer-rules/{ID}` | `ruleId` |
+| `createEligibilityRule` | `POST /offer-rules` | `data` |
+| `patchEligibilityRule` | `PATCH /offer-rules/{ID}` | `ruleId`, `data` |
+| `deleteEligibilityRule` | `DELETE /offer-rules/{ID}` | `ruleId` |
+
+`getEligibilityRules` always includes `exdRule==true`, combined with any additional `prop` filters.
+Set `"exdRule": True` in create payloads to identify Decisioning rules rather than legacy Decision management rules.
+
+```python
+rule = myAjo.createEligibilityRule(data={
+    "name": "Welcome audience",
+    "description": "Profiles eligible for welcome offers",
+    "exdRule": True,
+    "condition": {
+        "type": "PQL",
+        "format": "pql/text",
+        "value": 'inSegment("audience1234")',
+    },
+})
+myAjo.patchEligibilityRule(
+    ruleId=rule["id"],
+    data=[{"op": "replace", "path": "/condition/value", "value": 'inSegment("audience5678")'}],
+)
+```
+
+**Important:** Adobe recommends updating only `condition.value` when changing rule logic through the API. Editing `segmentModel` is not supported and can leave the rule disabled and inaccessible in the user interface. An API-updated rule cannot be reliably reopened or edited in the user interface.
+
+#### Ranking formulas
+
+| Method | HTTP operation | Required arguments |
+| --- | --- | --- |
+| `getRankingFormulas` | `GET /ranking-formulas` | None; accepts the shared list arguments |
+| `getRankingFormula` | `GET /ranking-formulas/{ID}` | `formulaId` |
+| `createRankingFormula` | `POST /ranking-formulas` | `data` |
+| `putRankingFormula` | `PUT /ranking-formulas/{ID}` | `formulaId`, `data` |
+| `deleteRankingFormula` | `DELETE /ranking-formulas/{ID}` | `formulaId` |
+
+`getRankingFormulas` always includes `exdFunction==true`, combined with any additional `prop` filters.
+Create and PUT payloads use `"exdFunction": True` and include the formula's `returnType`, PQL `expression`, and any `definedOn` schemas.
+`putRankingFormula` uses PUT as specified in the reference's API format; the reference's example curl inconsistently says PATCH.
+
+```python
+formula_payload = {
+    "name": "Priority ranking",
+    "description": "Rank offers by priority",
+    "exdFunction": True,
+    "returnType": {"type": "integer"},
+    "expression": {"type": "PQL", "format": "pql/text", "value": "offer.rank.priority"},
+    "definedOn": {
+        "offer": {
+            "schema": {"altId": "_experience.offer-management.personalized-offer", "version": "0"},
+        },
+    },
+}
+formula = myAjo.createRankingFormula(data=formula_payload)
+formula_payload["description"] = "Updated description"
+myAjo.putRankingFormula(formulaId=formula["id"], data=formula_payload)
+```
+
+#### Experience Decisioning placements
+
+| Method | HTTP operation | Required arguments |
+| --- | --- | --- |
+| `getExdPlacements` | `GET /exd-placements` | None; accepts the shared list arguments |
+| `getExdPlacement` | `GET /exd-placements/{ID}` | `placementId` |
+| `createExdPlacement` | `POST /exd-placements` | `data` |
+| `putExdPlacement` | `PUT /exd-placements/{ID}` | `placementId`, `data` |
+
+Placements support filters on `status`, `channel`, and `channelConfiguration`.
+The reference does not document a placement DELETE operation. Archive a placement through `putExdPlacement` instead.
+
+```python
+placement = myAjo.createExdPlacement(data={
+    "name": "Welcome email",
+    "description": "Offer placement in the welcome email",
+    "channel": "https://ns.adobe.com/xdm/channel-types/email",
+    "channelConfiguration": "channelConfiguration1234",
+    "tags": [],
+    "status": "active",
+})
+myAjo.putExdPlacement(
+    placementId=placement["id"],
+    data={"id": placement["id"], "status": "archived"},
+)
+```
 
 ---
 
