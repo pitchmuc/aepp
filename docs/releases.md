@@ -2,6 +2,16 @@
 
 This page list all of the changes that came during the different release of the aepp module.
 
+## version 0.6.2
+* Add 29 Python `AJO` Decisioning operations for decision items, item collections, selection strategies, eligibility rules, ranking formulas and Experience Decisioning placements.[AJO reference](./ajo.md#decisioning)
+* Add `DestinationInstanceService.createAdhocAudienceExport` for batch and streaming audience exports. [Destination Instance Service reference](./destinationinstanceservice.md#destination-instance-service-methods)
+* Add CLI `activate_audiences` and `activate_datasets` with grouped help, argument help and space-separated resource IDs. Audience activation supports `--streaming`.[Activation commands](./cli.md#activate_audiences)
+* Order `Segmentation.getJobs` by descending creation time and add `getLatestJob`, returning the newest evaluation job or `None` when no jobs exist. Add CLI `get_last_audience_job` to display a summary and optionally save the complete job as `<sandbox>_last_audience_job.json` with `--save`. [Python reference](./segmentation.md#getjobs), [CLI reference](./cli.md#get_last_audience_job)
+* Extend `KnowledgeGraph.buildGraph` with `CATALOG.tableName` metadata, selected Profile snapshot markers (`PROFILE.snapshot`) and merge-policy links (`PROFILE.mergePolicyId`). Detailed graphs also include observable snapshot field paths and types. Snapshot selection requests default policies and remains subject to dataset filters and unresolved-policy behavior. [Graph metadata](./knowledge-graph.md)
+* Reuse cached target classes and source custom-class managers during synchronization, resolving shared field-group class dependencies once across targets. `force=True` rechecks cached target classes, and verbose output reports supported-class updates. [Synchronizer caching](./synchronizer.md#synchronizer-attributes)
+* Fix identity namespace casing in both identity and reference-identity schema descriptors: keep case-insensitive matching, but use the target namespace's original `code` in payloads and cache newly created namespaces from the API response. [Namespace synchronization](./synchronizer.md#notes-on-identity-namespace-casing)
+* Clarify that CLI `create_dataset_http_source` accepts already XDM-compatible payloads without mapping, and make the CLI easier to discover through its dedicated README section. [HTTP source command](./cli.md#create_dataset_http_source)
+
 ## version 0.6.1
 * Supporting audience ID in get_audiences in the CLI, allowing filtering by both audience name and ID.
 * Fixing the extra fields handling in the CLI for audience queries, ensuring that comma-separated values are correctly parsed and passed to the underlying query methods. `InteractiveQuery2.queryAudiencePopulation` now aliases nested extra fields to snake_case leaf names, fixing their projection in the outer SQL query (for example, `person.name.firstName` becomes `first_name`).

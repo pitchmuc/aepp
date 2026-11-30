@@ -4,7 +4,7 @@ from unittest.mock import Mock
 import pandas as pd
 import pytest
 
-from aepp import classmanager, fieldgroupmanager, schema, synchronizer
+from aepp import classmanager, fieldgroupmanager, identity, schema, schemamanager, synchronizer
 
 
 @pytest.fixture
@@ -138,3 +138,101 @@ def test_fieldgroup_sync_reuses_source_classes(class_sync, monkeypatch, cached_s
             )
         else:
             target_fieldgroup.schemaAPI.extendFieldGroup.assert_not_called()
+
+
+@pytest.fixture(params=['xdm:descriptorIdentity', 'xdm:descriptorReferenceIdentity'])
+def identity_sync(monkeypatch, request):
+    sync = synchronizer.Synchronizer.__new__(synchronizer.Synchronizer)
+    sync.baseConfig = 'source'
+    sync.baseSandbox = 'source'
+    sync.localfolder = None
+    sync.dict_targetsConfig = {'first': 'first', 'second': 'second'}
+    sync.flush_cache()
+    source_identity = {
+        'code': 'CUSTOMERID', 'name': 'Customer ID',
+        'namespaceType': 'Custom', 'idType': 'CROSS_DEVICE',
+    }
+    namespace_field = (
+        'xdm:namespace' if request.param == 'xdm:descriptorIdentity'
+        else 'xdm:identityNamespace'
+    )
+    source_descriptor = {
+        '@id': 'source-descriptor', '@type': request.param,
+        'xdm:sourceProperty': '/_tenant/CustomerId',
+        namespace_field: source_identity['code'], 'xdm:isPrimary': True,
+    }
+    base_schema = Mock(spec=schemamanager.SchemaManager)
+    base_schema.title = 'Source Schema'
+    base_schema.getDescriptors.return_value = [source_descriptor]
+    connections = {'source': Mock()}
+    connections['source'].getIdentities.return_value = [source_identity]
+    targets = {}
+    namespaces = {}
+    for target, code in {'first': 'CustomerId', 'second': 'customerID'}.items():
+        namespaces[target] = {**source_identity, 'code': code, 'id': f'{target}-namespace'}
+        connections[target] = Mock()
+        connections[target].getIdentities.return_value = [namespaces[target]]
+        connections[target].createIdentity.return_value = namespaces[target]
+        manager = schemamanager.SchemaManager.__new__(schemamanager.SchemaManager)
+        manager.id = f'{target}/schema'
+        manager.title = f'{target} schema'
+        manager.sandbox = target
+        manager.DESCRIPTOR_TYPES = [request.param]
+        manager.getDescriptors = Mock(return_value=[])
+        manager.createDescriptor = Mock(
+            side_effect=lambda descriptor: {**descriptor, '@id': 'target-descriptor'}
+        )
+        targets[target] = manager
+    monkeypatch.setattr(identity, 'Identity', Mock(side_effect=lambda config: connections[config]))
+    monkeypatch.setattr(schema, 'Schema', Mock())
+    return SimpleNamespace(
+        sync=sync, base_schema=base_schema, targets=targets, connections=connections,
+        namespaces=namespaces, namespace_field=namespace_field,
+        source_identity=source_identity, source_descriptor=source_descriptor,
+    )
+
+
+@pytest.mark.parametrize('target_state', ['existing', 'created', 'cached'])
+def test_identity_descriptors_use_target_namespace_code(identity_sync, target_state):
+    for target in identity_sync.targets:
+        if target_state == 'created':
+            identity_sync.connections[target].getIdentities.return_value = []
+        elif target_state == 'cached':
+            identity_sync.sync.dict_targetComponents[target]['identities']['customerid'] = (
+                identity_sync.namespaces[target]
+            )
+
+    for target, manager in identity_sync.targets.items():
+        result = identity_sync.sync.__syncDescriptor__(identity_sync.base_schema, manager)
+        descriptor = manager.createDescriptor.call_args.args[0]
+        assert descriptor[identity_sync.namespace_field] == identity_sync.namespaces[target]['code']
+        assert descriptor['xdm:sourceProperty'] == '/_tenant/CustomerId'
+        if identity_sync.namespace_field == 'xdm:namespace':
+            assert descriptor['xdm:isPrimary'] is True
+        assert identity_sync.sync.dict_targetComponents[target]['identities']['customerid'] is (
+            identity_sync.namespaces[target]
+        )
+        if target_state == 'created':
+            submitted = identity_sync.connections[target].createIdentity.call_args.kwargs['dict_identity']
+            assert submitted['code'] == identity_sync.source_identity['code']
+        manager.getDescriptors.return_value = result
+        assert identity_sync.sync.__syncDescriptor__(identity_sync.base_schema, manager) == result
+        manager.createDescriptor.assert_called_once()
+
+    for target in identity_sync.targets:
+        connection = identity_sync.connections[target]
+        assert connection.getIdentities.call_count == (0 if target_state == 'cached' else 1)
+        assert connection.createIdentity.call_count == (1 if target_state == 'created' else 0)
+
+
+def test_identity_descriptor_sync_reuses_existing_descriptors(identity_sync):
+    for target, manager in identity_sync.targets.items():
+        existing = {
+            **identity_sync.source_descriptor, '@id': f'{target}-existing',
+            identity_sync.namespace_field: identity_sync.namespaces[target]['code'],
+        }
+        manager.getDescriptors.return_value = [existing]
+
+        assert identity_sync.sync.__syncDescriptor__(identity_sync.base_schema, manager) == [existing]
+        manager.createDescriptor.assert_not_called()
+        identity_sync.connections[target].createIdentity.assert_not_called()

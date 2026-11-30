@@ -20,12 +20,18 @@ class DestinationInstanceServiceTest(unittest.TestCase):
     @patch("aepp.connector.AdobeRequest")
     def test_create_adhoc_dataset_export(self, mock_connector):
         instance_conn = mock_connector.return_value
+        instance_conn.header = {"Accept": "application/json"}
         instance_conn.postData.return_value = {'foo'}
         destination_instance_service_obj = DestinationInstanceService()
         result = destination_instance_service_obj.createAdHocDatasetExport(self.ADHOC_INPUT)
         assert(result is not None)
         instance_conn.postData.assert_called_once()
-        instance_conn.postData.assert_called_with(ANY, data=self.ADHOC_EXPECTED_PAYLOAD)
+        instance_conn.postData.assert_called_with(
+            ANY,
+            data=self.ADHOC_EXPECTED_PAYLOAD,
+            headers={"Accept": "application/vnd.adobe.adhoc.dataset.activation+json; version=1"},
+        )
+        self.assertEqual(destination_instance_service_obj.header, {"Accept": "application/json"})
 
     @patch("aepp.connector.AdobeRequest")
     def test_create_adhoc_dataset_export_invalid_input(self, mock_connector):

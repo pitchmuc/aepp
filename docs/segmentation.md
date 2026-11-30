@@ -37,6 +37,24 @@ Alternatively, you can use the docstring in the methods to have more information
     - [getSchedule](#getschedule)
     - [deleteSchedule](#deleteschedule)
     - [updateSchedule](#updateschedule)
+    - [createJob](#createjob)
+    - [getJob](#getjob)
+    - [deleteJob](#deletejob)
+    - [createPreview](#createpreview)
+    - [getPreview](#getpreview)
+    - [deletePreview](#deletepreview)
+    - [getEstimate](#getestimate)
+    - [estimateExpression](#estimateexpression)
+    - [getAudiences](#getaudiences)
+    - [getAudience](#getaudience)
+    - [deleteAudience](#deleteaudience)
+    - [createAudience](#createaudience)
+    - [patchAudience](#patchaudience)
+    - [putAudience](#putaudience)
+    - [extractPaths](#extractpaths)
+    - [extractAudiences](#extractaudiences)
+  - [Segmentation use-cases](#segmentation-use-cases)
+    - [List all of your segments and their definitions](#list-all-of-your-segments-and-their-definitions)
     - [List all of your Real-Time Segments](#list-all-of-your-real-time-segments)
     - [Get Preview](#get-preview)
     - [Create Segments Jobs](#create-segments-jobs)
@@ -288,12 +306,22 @@ Arguments:
     ```
 
 ### getJobs
-Returns the list of segment jobs.\
+Returns audience evaluation jobs ordered by `creationTime` descending (newest first). This changes the ordering of the returned list; it does not change `getJob` or destination export runs.\
 Arguments:
 * name : OPTIONAL : Name of the snapshot
-* status : OPTIONAL : Status of the job (PROCESSING,SUCCEEDED)
+* status : OPTIONAL : Job status: `NEW`, `QUEUED`, `PROCESSING`, `SUCCEEDED`, `FAILED`, `CANCELLING`, `CANCELLED`.
 * limit : OPTIONAL : Amount of jobs to be retrieved per request (100 max)
 * n_results : OPTIONAL : How many total jobs do you want to retrieve.
+
+### getLatestJob
+Retrieve the most recently created audience evaluation job. No arguments. Returns the full job dictionary, or `None` when no jobs exist. Uses `getJobs(limit=1)` with descending creation-time ordering; `limit` is the page size, not a separate total-result limit.
+
+```python
+latest_job = prodSegmentation.getLatestJob()
+if latest_job is not None:
+    print(latest_job["id"], latest_job["status"])
+```
+
 
 ### createJob
 Create a new job for a segment.\

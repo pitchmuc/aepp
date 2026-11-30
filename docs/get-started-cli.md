@@ -167,7 +167,10 @@ The CLI provides a variety of commands to manage and interact with Adobe Experie
   * enable_dataset_for_ups
 * Audience: 
   * get_audiences
+  * [get_last_audience_job](./cli.md#get_last_audience_job) - inspect the newest evaluation job and optionally save its full response
 * Flow Service: 
+  * [activate_audiences](./cli.md#activate_audiences) - request a batch or streaming audience export on an existing destination flow
+  * [activate_datasets](./cli.md#activate_datasets) - request a dataset export on an existing destination flow
   * create_dataset_http_source
   * get_DLZ_credential
   * get_flows
@@ -200,12 +203,36 @@ The CLI provides a variety of commands to manage and interact with Adobe Experie
   * extract_artifacts
   * extract_artifact
   * sync
+* Knowledge Graph:
+  * [build_graph](./cli.md#build_graph) - build dataset table-name and selected Profile snapshot metadata, with optional field paths
+  * export_graph
+  * load_graph
 * Other: 
   * get_tags
   * get_profile_attributes_lineage
   * get_event_attributes_lineage
   * get_profile_attribute_lineage
   * get_event_attribute_lineage
+
+### Audience jobs and on-demand activation
+
+After connecting to a sandbox, inspect its latest audience evaluation job:
+
+```text
+dev> get_last_audience_job --save
+```
+
+This prints a summary and writes the full job to `dev_last_audience_job.json`. It does not evaluate an audience or return a destination export run.
+
+To export audiences or datasets already configured on a destination flow:
+
+```text
+dev> activate_audiences flow-id audience-id-1 audience-id-2
+dev> activate_audiences streaming-flow-id audience-id-1 --streaming
+dev> activate_datasets dataset-flow-id dataset-id-1
+```
+
+Replace the IDs with values from the connected sandbox. These commands submit export requests and display the API response; they do not create flows or wait for delivery. See the [activation reference](./cli.md#activate_audiences) for arguments and prerequisites.
 
 ### Snapshot dataset exports
 
