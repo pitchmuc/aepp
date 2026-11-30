@@ -9,6 +9,7 @@
 #  governing permissions and limitations under the License.
 
 import aepp
+from copy import deepcopy
 from dataclasses import dataclass
 from aepp import connector
 from aepp.configs import ConnectObject
@@ -86,6 +87,8 @@ class AJO:
             sort : OPTIONAL : Sort criteria in format 'field=direction'. Multiple sorts can be comma-separated. Direction can be 'asc' or 'desc'.
                     Example: sort=url_encoded(name=asc,metadata.createdAt=desc)
         """
+        if self.loggingEnabled:
+            self.logger.info("Start getJourneys")
         params = {'pageSize':100,'page':0}
         if filter is not None:
             params["filter"] = filter
@@ -1523,3 +1526,555 @@ class AJO:
         res = self.connector.postData(self.endpoint+path, params=params, files=files)
         files['file'].close()
         return res
+
+    def _getDecisionItemHeaders(self, schemaId:str | None)->dict:
+        """Build request-local headers for the tenant's decision item schema."""
+        if not isinstance(schemaId, str) or not schemaId.strip():
+            raise ValueError("schemaId is required and must be the full decision item schema URI")
+        privateHeader = deepcopy(self.header)
+        privateHeader["x-schema-id"] = schemaId
+        return privateHeader
+
+    def getDecisionItems(self, schemaId:str=None, prop:str | list[str] | None=None,
+                         orderBy:str=None, limit:int=100)->list:
+        """
+        Return all decision items for the given IMS organization and sandbox.
+        Arguments:
+            schemaId : REQUIRED : Full URI of the Personalized Offer Items - Experience Decisioning schema.
+            prop : OPTIONAL : Property filter or list of filters combined with AND. Example: "_experience.decisioning.offeritem.lifecycleStatus==approved".
+            orderBy : OPTIONAL : Property to sort by. Prefix with '-' for descending order. Example: "-modified".
+            limit : OPTIONAL : Number of items per request. Default is 100. All pages are retrieved.
+        """
+        privateHeader = self._getDecisionItemHeaders(schemaId)
+        params = {"limit": limit}
+        if prop is not None:
+            params["property"] = prop
+        if orderBy is not None:
+            params["orderby"] = orderBy
+        path = "/offer-items"
+        res = self.connector.getData(self.endpoint_offer_decisioning+path, headers=privateHeader, params=params)
+        data = list(res.get("results", []))
+        parsedUrl = urlparse(res.get("_links", {}).get("next", {}).get("href", ""))
+        query_params = parse_qs(parsedUrl.query)
+        startParam = query_params.get("start", [None])[0]
+        while startParam is not None:
+            params["start"] = startParam
+            res = self.connector.getData(self.endpoint_offer_decisioning+path, headers=privateHeader, params=params)
+            data += res.get("results", [])
+            parsedUrl = urlparse(res.get("_links", {}).get("next", {}).get("href", ""))
+            query_params = parse_qs(parsedUrl.query)
+            startParam = query_params.get("start", [None])[0]
+        return data
+
+    def getDecisionItem(self, itemId:str=None, schemaId:str=None)->dict:
+        """
+        Return the details of a decision item for the given IMS organization and sandbox.
+        Arguments:
+            itemId : REQUIRED : The unique identifier of the decision item to retrieve.
+            schemaId : REQUIRED : Full URI of the Personalized Offer Items - Experience Decisioning schema.
+        """
+        if not itemId:
+            raise ValueError("itemId is required to get decision item details")
+        privateHeader = self._getDecisionItemHeaders(schemaId)
+        path = f"/offer-items/{itemId}"
+        response = self.connector.getData(self.endpoint_offer_decisioning+path, headers=privateHeader)
+        return response
+
+    def createDecisionItem(self, data:dict=None, schemaId:str=None)->dict:
+        """
+        Create a decision item for the given IMS organization and sandbox.
+        Arguments:
+            data : REQUIRED : The full decision item payload in a dictionary format, including standard and custom schema attributes.
+                        Example of the decision item payload:
+                        {
+                            "_experience": {
+                                "decisioning": {
+                                    "offeritem": {"lifecycleStatus": "draft"},
+                                    "decisionitem": {
+                                        "itemName": "Welcome offer",
+                                        "itemDescription": "A welcome offer",
+                                        "itemCatalogID": "itemCatalog1234",
+                                        "itemPriority": 1,
+                                        "itemCalendarConstraints": {
+                                            "startDate": "2026-01-01T00:00:00.000Z",
+                                            "endDate": "2030-12-31T23:59:59.000Z"
+                                        },
+                                        "itemConstraints": {"profileConstraintType": "none"}
+                                    }
+                                }
+                            }
+                        }
+            schemaId : REQUIRED : Full URI of the Personalized Offer Items - Experience Decisioning schema.
+        """
+        if not isinstance(data, dict):
+            raise ValueError("data is required to create decision item and should be in a dictionary format")
+        privateHeader = self._getDecisionItemHeaders(schemaId)
+        path = "/offer-items"
+        response = self.connector.postData(self.endpoint_offer_decisioning+path, data=data, headers=privateHeader)
+        return response
+
+    def patchDecisionItem(self, itemId:str=None, data:list[dict]=None, schemaId:str=None)->dict:
+        """
+        Partially update a decision item using JSON Patch operations.
+        Arguments:
+            itemId : REQUIRED : The unique identifier of the decision item to update.
+            data : REQUIRED : The list of operations to apply to the decision item.
+                        Example: [{"op": "replace", "path": "/_experience/decisioning/decisionitem/itemName", "value": "Updated offer"}]
+            schemaId : REQUIRED : Full URI of the Personalized Offer Items - Experience Decisioning schema.
+        """
+        if not itemId:
+            raise ValueError("itemId is required to partially update decision item")
+        if not isinstance(data, list) or not data or not all(isinstance(item, dict) for item in data):
+            raise ValueError("data is required to partially update decision item and should be a non-empty list of dictionaries")
+        privateHeader = self._getDecisionItemHeaders(schemaId)
+        path = f"/offer-items/{itemId}"
+        response = self.connector.patchData(self.endpoint_offer_decisioning+path, data=data, headers=privateHeader)
+        return response
+
+    def deleteDecisionItem(self, itemId:str=None, schemaId:str=None)->int | dict:
+        """
+        Delete a decision item. Return the HTTP status code or the API error response.
+        Arguments:
+            itemId : REQUIRED : The unique identifier of the decision item to delete.
+            schemaId : REQUIRED : Full URI of the Personalized Offer Items - Experience Decisioning schema.
+        """
+        if not itemId:
+            raise ValueError("itemId is required to delete decision item")
+        privateHeader = self._getDecisionItemHeaders(schemaId)
+        path = f"/offer-items/{itemId}"
+        response = self.connector.deleteData(self.endpoint_offer_decisioning+path, headers=privateHeader)
+        return response
+
+    def getItemCollections(self, prop:str | list[str] | None=None, orderBy:str=None, limit:int=100)->list:
+        """
+        Return all decision item collections for the given IMS organization and sandbox.
+        Arguments:
+            prop : OPTIONAL : Property filter or list of filters combined with AND. Example: "name==Welcome offers".
+            orderBy : OPTIONAL : Property to sort by. Prefix with '-' for descending order. Example: "-modified".
+            limit : OPTIONAL : Number of collections per request. Default is 100. All pages are retrieved.
+        """
+        params = {"limit": limit}
+        if prop is not None:
+            params["property"] = prop
+        if orderBy is not None:
+            params["orderby"] = orderBy
+        path = "/item-collections"
+        res = self.connector.getData(self.endpoint_offer_decisioning+path, params=params)
+        data = list(res.get("results", []))
+        parsedUrl = urlparse(res.get("_links", {}).get("next", {}).get("href", ""))
+        query_params = parse_qs(parsedUrl.query)
+        startParam = query_params.get("start", [None])[0]
+        while startParam is not None:
+            params["start"] = startParam
+            res = self.connector.getData(self.endpoint_offer_decisioning+path, params=params)
+            data += res.get("results", [])
+            parsedUrl = urlparse(res.get("_links", {}).get("next", {}).get("href", ""))
+            query_params = parse_qs(parsedUrl.query)
+            startParam = query_params.get("start", [None])[0]
+        return data
+
+    def getItemCollection(self, collectionId:str=None)->dict:
+        """
+        Return the details of a decision item collection.
+        Arguments:
+            collectionId : REQUIRED : The unique identifier of the item collection to retrieve.
+        """
+        if not collectionId:
+            raise ValueError("collectionId is required to get item collection details")
+        path = f"/item-collections/{collectionId}"
+        response = self.connector.getData(self.endpoint_offer_decisioning+path)
+        return response
+
+    def createItemCollection(self, data:dict=None)->dict:
+        """
+        Create a decision item collection for the given IMS organization and sandbox.
+        Arguments:
+            data : REQUIRED : The full item collection payload in a dictionary format.
+                        Example of the item collection payload:
+                        {
+                            "name": "Welcome offers",
+                            "description": "Offers for new customers",
+                            "constraints": [{
+                                "itemCatalogId": "itemCatalog1234",
+                                "uiModel": '{"operator":"equals","value":{"left":"_experience.decisioning.decisionitem.itemName","right":"Welcome offer"}}'
+                            }]
+                        }
+        """
+        if not isinstance(data, dict):
+            raise ValueError("data is required to create item collection and should be in a dictionary format")
+        path = "/item-collections"
+        response = self.connector.postData(self.endpoint_offer_decisioning+path, data=data)
+        return response
+
+    def patchItemCollection(self, collectionId:str=None, data:list[dict]=None)->dict:
+        """
+        Partially update a decision item collection using JSON Patch operations.
+        Arguments:
+            collectionId : REQUIRED : The unique identifier of the item collection to update.
+            data : REQUIRED : The list of operations to apply to the item collection.
+                        Example: [{"op": "replace", "path": "/name", "value": "Updated collection"}]
+        """
+        if not collectionId:
+            raise ValueError("collectionId is required to partially update item collection")
+        if not isinstance(data, list) or not data or not all(isinstance(item, dict) for item in data):
+            raise ValueError("data is required to partially update item collection and should be a non-empty list of dictionaries")
+        path = f"/item-collections/{collectionId}"
+        response = self.connector.patchData(self.endpoint_offer_decisioning+path, data=data)
+        return response
+
+    def deleteItemCollection(self, collectionId:str=None)->int | dict:
+        """
+        Delete a decision item collection. Return the HTTP status code or the API error response.
+        Arguments:
+            collectionId : REQUIRED : The unique identifier of the item collection to delete.
+        """
+        if not collectionId:
+            raise ValueError("collectionId is required to delete item collection")
+        path = f"/item-collections/{collectionId}"
+        response = self.connector.deleteData(self.endpoint_offer_decisioning+path)
+        return response
+
+    def getSelectionStrategies(self, prop:str | list[str] | None=None, orderBy:str=None, limit:int=100)->list:
+        """
+        Return all selection strategies for the given IMS organization and sandbox.
+        Arguments:
+            prop : OPTIONAL : Property filter or list of filters combined with AND. Example: "name==Welcome strategy".
+            orderBy : OPTIONAL : Property to sort by. Prefix with '-' for descending order. Example: "-modified".
+            limit : OPTIONAL : Number of strategies per request. Default is 100. All pages are retrieved.
+        """
+        params = {"limit": limit}
+        if prop is not None:
+            params["property"] = prop
+        if orderBy is not None:
+            params["orderby"] = orderBy
+        path = "/selection-strategies"
+        res = self.connector.getData(self.endpoint_offer_decisioning+path, params=params)
+        data = list(res.get("results", []))
+        parsedUrl = urlparse(res.get("_links", {}).get("next", {}).get("href", ""))
+        query_params = parse_qs(parsedUrl.query)
+        startParam = query_params.get("start", [None])[0]
+        while startParam is not None:
+            params["start"] = startParam
+            res = self.connector.getData(self.endpoint_offer_decisioning+path, params=params)
+            data += res.get("results", [])
+            parsedUrl = urlparse(res.get("_links", {}).get("next", {}).get("href", ""))
+            query_params = parse_qs(parsedUrl.query)
+            startParam = query_params.get("start", [None])[0]
+        return data
+
+    def getSelectionStrategy(self, strategyId:str=None)->dict:
+        """
+        Return the details of a selection strategy.
+        Arguments:
+            strategyId : REQUIRED : The unique identifier of the selection strategy to retrieve.
+        """
+        if not strategyId:
+            raise ValueError("strategyId is required to get selection strategy details")
+        path = f"/selection-strategies/{strategyId}"
+        response = self.connector.getData(self.endpoint_offer_decisioning+path)
+        return response
+
+    def createSelectionStrategy(self, data:dict=None)->dict:
+        """
+        Create a selection strategy for the given IMS organization and sandbox.
+        Arguments:
+            data : REQUIRED : The full selection strategy payload in a dictionary format.
+                        Example of the selection strategy payload:
+                        {
+                            "name": "Welcome strategy",
+                            "description": "Select welcome offers by priority",
+                            "rank": {"priority": 1, "order": {"orderEvaluationType": "static"}},
+                            "profileConstraint": {"profileConstraintType": "none"},
+                            "optionSelection": {"filter": "itemCollection1234"}
+                        }
+        """
+        if not isinstance(data, dict):
+            raise ValueError("data is required to create selection strategy and should be in a dictionary format")
+        path = "/selection-strategies"
+        response = self.connector.postData(self.endpoint_offer_decisioning+path, data=data)
+        return response
+
+    def patchSelectionStrategy(self, strategyId:str=None, data:list[dict]=None)->dict:
+        """
+        Partially update a selection strategy using JSON Patch operations.
+        Arguments:
+            strategyId : REQUIRED : The unique identifier of the selection strategy to update.
+            data : REQUIRED : The list of operations to apply to the selection strategy.
+                        Example: [{"op": "replace", "path": "/name", "value": "Updated strategy"}]
+        """
+        if not strategyId:
+            raise ValueError("strategyId is required to partially update selection strategy")
+        if not isinstance(data, list) or not data or not all(isinstance(item, dict) for item in data):
+            raise ValueError("data is required to partially update selection strategy and should be a non-empty list of dictionaries")
+        path = f"/selection-strategies/{strategyId}"
+        response = self.connector.patchData(self.endpoint_offer_decisioning+path, data=data)
+        return response
+
+    def deleteSelectionStrategy(self, strategyId:str=None)->int | dict:
+        """
+        Delete a selection strategy. Return the HTTP status code or the API error response.
+        Arguments:
+            strategyId : REQUIRED : The unique identifier of the selection strategy to delete.
+        """
+        if not strategyId:
+            raise ValueError("strategyId is required to delete selection strategy")
+        path = f"/selection-strategies/{strategyId}"
+        response = self.connector.deleteData(self.endpoint_offer_decisioning+path)
+        return response
+
+    def getEligibilityRules(self, prop:str | list[str] | None=None, orderBy:str=None, limit:int=100)->list:
+        """
+        Return all Decisioning eligibility rules, filtered by exdRule==true.
+        Arguments:
+            prop : OPTIONAL : Additional property filter or list of filters combined with AND. Example: "name==New customers".
+            orderBy : OPTIONAL : Property to sort by. Prefix with '-' for descending order. Example: "-modified".
+            limit : OPTIONAL : Number of rules per request. Default is 100. All pages are retrieved.
+        """
+        properties = ["exdRule==true"] + ([prop] if isinstance(prop, str) else list(prop) if prop is not None else [])
+        params = {"limit": limit, "property": properties}
+        if orderBy is not None:
+            params["orderby"] = orderBy
+        path = "/offer-rules"
+        res = self.connector.getData(self.endpoint_offer_decisioning+path, params=params)
+        data = list(res.get("results", []))
+        parsedUrl = urlparse(res.get("_links", {}).get("next", {}).get("href", ""))
+        query_params = parse_qs(parsedUrl.query)
+        startParam = query_params.get("start", [None])[0]
+        while startParam is not None:
+            params["start"] = startParam
+            res = self.connector.getData(self.endpoint_offer_decisioning+path, params=params)
+            data += res.get("results", [])
+            parsedUrl = urlparse(res.get("_links", {}).get("next", {}).get("href", ""))
+            query_params = parse_qs(parsedUrl.query)
+            startParam = query_params.get("start", [None])[0]
+        return data
+
+    def getEligibilityRule(self, ruleId:str=None)->dict:
+        """
+        Return the details of an eligibility rule.
+        Arguments:
+            ruleId : REQUIRED : The unique identifier of the eligibility rule to retrieve.
+        """
+        if not ruleId:
+            raise ValueError("ruleId is required to get eligibility rule details")
+        path = f"/offer-rules/{ruleId}"
+        response = self.connector.getData(self.endpoint_offer_decisioning+path)
+        return response
+
+    def createEligibilityRule(self, data:dict=None)->dict:
+        """
+        Create a Decisioning eligibility rule for the given IMS organization and sandbox.
+        Arguments:
+            data : REQUIRED : The full eligibility rule payload in a dictionary format, with exdRule set to True.
+                        Example of the eligibility rule payload:
+                        {
+                            "name": "New customers",
+                            "description": "Customers in the welcome audience",
+                            "exdRule": True,
+                            "condition": {"type": "PQL", "format": "pql/text", "value": 'inSegment("audience1234")'}
+                        }
+        """
+        if not isinstance(data, dict):
+            raise ValueError("data is required to create eligibility rule and should be in a dictionary format")
+        path = "/offer-rules"
+        response = self.connector.postData(self.endpoint_offer_decisioning+path, data=data)
+        return response
+
+    def patchEligibilityRule(self, ruleId:str=None, data:dict | list[dict] | None=None)->dict:
+        """
+        Update an eligibility rule using a dictionary payload or JSON Patch operations.
+        To change rule logic, update only condition.value. Editing segmentModel through the API is not supported.
+        A rule updated through the API cannot be reliably reopened or edited in the user interface.
+        Arguments:
+            ruleId : REQUIRED : The unique identifier of the eligibility rule to update.
+            data : REQUIRED : The updated rule payload in a dictionary format, or a non-empty list of JSON Patch operations.
+                        Example: [{"op": "replace", "path": "/condition/value", "value": 'inSegment("audience1234")'}]
+        """
+        if not ruleId:
+            raise ValueError("ruleId is required to update eligibility rule")
+        if not isinstance(data, dict) and not (
+            isinstance(data, list) and data and all(isinstance(item, dict) for item in data)
+        ):
+            raise ValueError("data is required to update eligibility rule and should be a dictionary or a non-empty list of dictionaries")
+        path = f"/offer-rules/{ruleId}"
+        response = self.connector.patchData(self.endpoint_offer_decisioning+path, data=data)
+        return response
+
+    def deleteEligibilityRule(self, ruleId:str=None)->int | dict:
+        """
+        Delete an eligibility rule. Return the HTTP status code or the API error response.
+        Arguments:
+            ruleId : REQUIRED : The unique identifier of the eligibility rule to delete.
+        """
+        if not ruleId:
+            raise ValueError("ruleId is required to delete eligibility rule")
+        path = f"/offer-rules/{ruleId}"
+        response = self.connector.deleteData(self.endpoint_offer_decisioning+path)
+        return response
+
+    def getRankingFormulas(self, prop:str | list[str] | None=None, orderBy:str=None, limit:int=100)->list:
+        """
+        Return all Decisioning ranking formulas, filtered by exdFunction==true.
+        Arguments:
+            prop : OPTIONAL : Additional property filter or list of filters combined with AND. Example: "name==Priority ranking".
+            orderBy : OPTIONAL : Property to sort by. Prefix with '-' for descending order. Example: "-modified".
+            limit : OPTIONAL : Number of formulas per request. Default is 100. All pages are retrieved.
+        """
+        properties = ["exdFunction==true"] + ([prop] if isinstance(prop, str) else list(prop) if prop is not None else [])
+        params = {"limit": limit, "property": properties}
+        if orderBy is not None:
+            params["orderby"] = orderBy
+        path = "/ranking-formulas"
+        res = self.connector.getData(self.endpoint_offer_decisioning+path, params=params)
+        data = list(res.get("results", []))
+        parsedUrl = urlparse(res.get("_links", {}).get("next", {}).get("href", ""))
+        query_params = parse_qs(parsedUrl.query)
+        startParam = query_params.get("start", [None])[0]
+        while startParam is not None:
+            params["start"] = startParam
+            res = self.connector.getData(self.endpoint_offer_decisioning+path, params=params)
+            data += res.get("results", [])
+            parsedUrl = urlparse(res.get("_links", {}).get("next", {}).get("href", ""))
+            query_params = parse_qs(parsedUrl.query)
+            startParam = query_params.get("start", [None])[0]
+        return data
+
+    def getRankingFormula(self, formulaId:str=None)->dict:
+        """
+        Return the details of a ranking formula.
+        Arguments:
+            formulaId : REQUIRED : The unique identifier of the ranking formula to retrieve.
+        """
+        if not formulaId:
+            raise ValueError("formulaId is required to get ranking formula details")
+        path = f"/ranking-formulas/{formulaId}"
+        response = self.connector.getData(self.endpoint_offer_decisioning+path)
+        return response
+
+    def createRankingFormula(self, data:dict=None)->dict:
+        """
+        Create a Decisioning ranking formula for the given IMS organization and sandbox.
+        Arguments:
+            data : REQUIRED : The full ranking formula payload in a dictionary format, with exdFunction set to True.
+                        Example of the ranking formula payload:
+                        {
+                            "name": "Priority ranking",
+                            "description": "Rank offers by priority",
+                            "exdFunction": True,
+                            "returnType": {"type": "integer"},
+                            "expression": {"type": "PQL", "format": "pql/text", "value": "offer.rank.priority"},
+                            "definedOn": {
+                                "offer": {"schema": {"altId": "_experience.offer-management.personalized-offer", "version": "0"}}
+                            }
+                        }
+        """
+        if not isinstance(data, dict):
+            raise ValueError("data is required to create ranking formula and should be in a dictionary format")
+        path = "/ranking-formulas"
+        response = self.connector.postData(self.endpoint_offer_decisioning+path, data=data)
+        return response
+
+    def putRankingFormula(self, formulaId:str=None, data:dict=None)->dict:
+        """
+        Update a ranking formula using a PUT request.
+        Arguments:
+            formulaId : REQUIRED : The unique identifier of the ranking formula to update.
+            data : REQUIRED : The full ranking formula payload in a dictionary format. See createRankingFormula for an example.
+        """
+        if not formulaId:
+            raise ValueError("formulaId is required to update ranking formula")
+        if not isinstance(data, dict):
+            raise ValueError("data is required to update ranking formula and should be in a dictionary format")
+        path = f"/ranking-formulas/{formulaId}"
+        response = self.connector.putData(self.endpoint_offer_decisioning+path, data=data)
+        return response
+
+    def deleteRankingFormula(self, formulaId:str=None)->int | dict:
+        """
+        Delete a ranking formula. Return the HTTP status code or the API error response.
+        Arguments:
+            formulaId : REQUIRED : The unique identifier of the ranking formula to delete.
+        """
+        if not formulaId:
+            raise ValueError("formulaId is required to delete ranking formula")
+        path = f"/ranking-formulas/{formulaId}"
+        response = self.connector.deleteData(self.endpoint_offer_decisioning+path)
+        return response
+
+    def getExdPlacements(self, prop:str | list[str] | None=None, orderBy:str=None, limit:int=100)->list:
+        """
+        Return all Experience Decisioning placements for the given IMS organization and sandbox.
+        Arguments:
+            prop : OPTIONAL : Property filter or list of filters combined with AND. Supports status, channel and channelConfiguration.
+                        Example: "status==active".
+            orderBy : OPTIONAL : Property to sort by. Prefix with '-' for descending order. Example: "-modified".
+            limit : OPTIONAL : Number of placements per request. Default is 100. All pages are retrieved.
+        """
+        params = {"limit": limit}
+        if prop is not None:
+            params["property"] = prop
+        if orderBy is not None:
+            params["orderby"] = orderBy
+        path = "/exd-placements"
+        res = self.connector.getData(self.endpoint_offer_decisioning+path, params=params)
+        data = list(res.get("results", []))
+        parsedUrl = urlparse(res.get("_links", {}).get("next", {}).get("href", ""))
+        query_params = parse_qs(parsedUrl.query)
+        startParam = query_params.get("start", [None])[0]
+        while startParam is not None:
+            params["start"] = startParam
+            res = self.connector.getData(self.endpoint_offer_decisioning+path, params=params)
+            data += res.get("results", [])
+            parsedUrl = urlparse(res.get("_links", {}).get("next", {}).get("href", ""))
+            query_params = parse_qs(parsedUrl.query)
+            startParam = query_params.get("start", [None])[0]
+        return data
+
+    def getExdPlacement(self, placementId:str=None)->dict:
+        """
+        Return the details of an Experience Decisioning placement.
+        Arguments:
+            placementId : REQUIRED : The unique identifier of the placement to retrieve.
+        """
+        if not placementId:
+            raise ValueError("placementId is required to get Experience Decisioning placement details")
+        path = f"/exd-placements/{placementId}"
+        response = self.connector.getData(self.endpoint_offer_decisioning+path)
+        return response
+
+    def createExdPlacement(self, data:dict=None)->dict:
+        """
+        Create an Experience Decisioning placement for the given IMS organization and sandbox.
+        Arguments:
+            data : REQUIRED : The full placement payload in a dictionary format.
+                        Example of the placement payload:
+                        {
+                            "name": "Welcome email",
+                            "description": "Offer placement in the welcome email",
+                            "channel": "https://ns.adobe.com/xdm/channel-types/email",
+                            "channelConfiguration": "channelConfiguration1234",
+                            "tags": [],
+                            "status": "active"
+                        }
+        """
+        if not isinstance(data, dict):
+            raise ValueError("data is required to create Experience Decisioning placement and should be in a dictionary format")
+        path = "/exd-placements"
+        response = self.connector.postData(self.endpoint_offer_decisioning+path, data=data)
+        return response
+
+    def putExdPlacement(self, placementId:str=None, data:dict=None)->dict:
+        """
+        Update an Experience Decisioning placement using a PUT request.
+        Arguments:
+            placementId : REQUIRED : The unique identifier of the placement to update.
+            data : REQUIRED : The placement payload in a dictionary format.
+                        Example: {"id": "dps:exd-placement:1234", "description": "Archived placement", "status": "archived"}
+        """
+        if not placementId:
+            raise ValueError("placementId is required to update Experience Decisioning placement")
+        if not isinstance(data, dict):
+            raise ValueError("data is required to update Experience Decisioning placement and should be in a dictionary format")
+        path = f"/exd-placements/{placementId}"
+        response = self.connector.putData(self.endpoint_offer_decisioning+path, data=data)
+        return response
