@@ -1,5 +1,6 @@
 import aepp
 from aepp import synchronizer, schema, schemamanager, fieldgroupmanager, datatypemanager, identity, queryservice,catalog,flowservice,sandboxes, segmentation, customerprofile, knowledgegraph, deletion
+from aepp import destinationinstanceservice
 from aepp.cli.upsfieldsanalyzer import UpsFieldsAnalyzer
 import argparse, cmd, shlex, json
 from functools import wraps
@@ -1772,6 +1773,36 @@ class ServiceShell(cmd.Cmd):
             console.print(f"(!) Error: {str(e)}", style="red")
         except SystemExit:
             return
+
+    @login_required
+    def do_get_last_audience_job(self,args:Any)->None:
+        """
+        Display the latest audience evaluation job's ID, creation time and status.
+        Usage: get_last_audience_job [-s | --save]
+        --save exports the full response to <sandbox>_last_audience_job.json.
+        """
+        parser = argparse.ArgumentParser(prog="get_last_audience_job",description='Get the latest audience job for the sandbox',add_help=True)
+        parser.add_argument("--save", "-s", action="store_true", help="Save the full job to <sandbox>_last_audience_job.json")
+        try:
+            args = parser.parse_args(shlex.split(args))
+            seg = segmentation.Segmentation(config = self.config)
+            last_job = seg.getLatestJob()
+            if not last_job:
+                console.print("No audience jobs found.", style="yellow")
+                return
+            data_display = {}
+            data_display["id"] = last_job.get("id","N/A")
+            data_display["creationTime"] = datetime.fromtimestamp(last_job.get("creationTime",0)/1000).isoformat()
+            data_display["status"] = last_job.get("status","N/A")
+            console.print_json(data=data_display)
+            if args.save:
+                with open(f"{self.config.sandbox}_last_audience_job.json", "w") as f:
+                    json.dump(last_job, f,indent=2)
+                console.print(f"Latest audience job saved to {self.config.sandbox}_last_audience_job.json", style="green")
+        except Exception as e:
+            console.print(f"(!) Error: {str(e)}", style="red")
+        except SystemExit:
+            return
     
     @login_required
     def do_create_audiences_job(self,args:Any)->None:
@@ -2240,10 +2271,62 @@ class ServiceShell(cmd.Cmd):
         except SystemExit:
             return
 
+    @login_required
+    def do_activate_audiences(self,args:Any)-> None: 
+        """
+        Request an ad-hoc export of audiences already configured on a destination flow.
+        Usage: activate_audiences flowId audienceId [audienceId ...] [-s | --streaming]
+        Batch activation is the default; --streaming selects streaming activation.
+        Displays the API response, not confirmation of completed delivery.
+        """
+        parser = argparse.ArgumentParser(prog='activate_audiences', description='Request an ad-hoc audience export on an existing destination flow', add_help=True)
+        parser.add_argument("flowId", help="Destination flow ID for which to activate audiences", type=str)
+        parser.add_argument("audiences", nargs='+', help="One or more audience IDs, separated by spaces")
+        parser.add_argument("-s","--streaming", help="Use streaming activation instead of batch activation", default=False, action="store_true")
+        try:
+            args = parser.parse_args(shlex.split(args))
+            aepp_dest = destinationinstanceservice.DestinationInstanceService(config=self.config)
+            activationInfo = {
+                args.flowId:args.audiences
+            }
+            res = aepp_dest.createAdhocAudienceExport(flowIdToDatasetIds=activationInfo, streaming=args.streaming)
+            if 'order' in res or 'jobs' in res:
+                console.print(f"Audience activation submitted for flow '{args.flowId}'", style="green")
+                console.print(f"Activation response: {res}", style="green")
+            else:
+                console.print(f"Failed to activate audiences for flow '{args.flowId}'. Activation response: {res}", style="red")
+        except Exception as e:
+            console.print(f"(!) Error: {str(e)}", style="red")
+        except SystemExit:
+            return
+
+    @login_required
+    def do_activate_datasets(self,args:Any) -> None:
+        """
+        Request an ad-hoc export of datasets already configured on a destination flow.
+        Usage: activate_datasets flowId datasetId [datasetId ...]
+        Displays the API response; it does not wait for export completion.
+        """
+        parser = argparse.ArgumentParser(prog='activate_datasets', description='Request an ad-hoc dataset export on an existing destination flow', add_help=True)
+        parser.add_argument("flowId", help="Destination flow ID for which to activate datasets", type=str)
+        parser.add_argument("datasets", nargs='+', help="One or more dataset IDs, separated by spaces")
+        try:
+            args = parser.parse_args(shlex.split(args))
+            aepp_dest = destinationinstanceservice.DestinationInstanceService(config=self.config)
+            activationInfo = {
+                args.flowId:args.datasets
+            }
+            res = aepp_dest.createAdHocDatasetExport(flowIdToDatasetIds=activationInfo)
+            console.print(f"Activation response for dataset flow '{args.flowId}':")
+            console.print(res)
+        except Exception as e:
+            console.print(f"(!) Error: {str(e)}", style="red")
+        except SystemExit:
+            return
 
     @login_required
     def do_create_dataset_http_source(self,args:Any) -> None:
-        """Create an HTTP Source connection for a specific dataset, for XDM compatible data only."""
+        """Create an HTTP streaming endpoint for a dataset. Payloads must already match its XDM schema; no mapping is applied."""
         parser = argparse.ArgumentParser(prog='do_create_dataset_http_source', add_help=True)
         parser.add_argument("dataset", help="Name or ID of the Dataset Source connection to create")
         try:
@@ -3400,13 +3483,19 @@ class ServiceShell(cmd.Cmd):
 
     @login_required
     def do_build_graph(self,args:Any) -> None:
-        """Build a graph of all artifacts in the current sandbox and save it as a JSON file"""
+        """Build an RDF graph in memory, including dataset table names and selected Profile snapshots.
+        Usage: build_graph [-hd True|False] [-d True|False] [-e True|False] [-ex True|False] [-v True|False]
+        --has_data defaults to True and filters datasets to positive data lake storage.
+        --detail defaults to True and includes observable snapshot paths.
+        --enabled defaults to False and restricts datasets to Profile/Identity-enabled ones.
+        --export True writes <sandbox>.ttl; --verbose defaults to False.
+        """
         parser = argparse.ArgumentParser(prog='build_graph', description='Build a graph of all artifacts in the current sandbox',add_help=True)
-        parser.add_argument('-hd','--has_data', help='Boolean. If you want to retrieved information for all schemas and datasets. Default True', type=str2bool,default=True)
-        parser.add_argument('-d','--detail', help='Boolean. If you want to retrieved the path information for the schema and fieldgroups. Default True', type=str2bool, default=True)
-        parser.add_argument('-e','--enabled', help='Boolean. If you want to build the knowledge graph based on enabled dataset only. Default False', type=str2bool,default=False)
+        parser.add_argument('-hd','--has_data', help='Boolean. Only include datasets with positive data lake storage, including snapshots. Default True', type=str2bool,default=True)
+        parser.add_argument('-d','--detail', help='Boolean. Include field paths, including observable Profile snapshot paths. Default True', type=str2bool, default=True)
+        parser.add_argument('-e','--enabled', help='Boolean. Only include Profile/Identity-enabled datasets. Default False', type=str2bool,default=False)
         parser.add_argument('-ex','--export', help='Boolean. If you want to export the graph to a turtle file. Default False', type=str2bool,default=False)
-        parser.add_argument('-v','--verbose', help='Boolean. If you want to see the progress of the graph building. Default True', type=str2bool,default=False)
+        parser.add_argument('-v','--verbose', help='Boolean. Show graph-building progress. Default False', type=str2bool,default=False)
         try:
             args = parser.parse_args(shlex.split(args))
             console.print(f"Building knowledge graph for {self.sandbox}", style="blue")
@@ -3581,7 +3670,7 @@ class ServiceShell(cmd.Cmd):
                      "enable_dataset_for_ups",
                      "enable_dataset_for_uis",
                      "get_tags",],
-        "Audiences":["get_audiences","create_audiences_job",
+        "Audiences":["get_audiences","get_last_audience_job","create_audiences_job",
                      "flexible_audience_evaluation",
                      "get_batch_evaluation",
                      "update_batch_evaluation_time",
@@ -3592,6 +3681,8 @@ class ServiceShell(cmd.Cmd):
                   "get_flow_partial_success",
                   "get_flow_runs",
                   "get_flow_run",
+                  "activate_audiences",
+                  "activate_datasets",
                   "create_dataset_http_source",
                   "get_DLZ_credential"],
         "Deletion": ["delete_dataset",

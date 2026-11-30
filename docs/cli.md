@@ -390,6 +390,16 @@ The results displayed in the Terminal will have the following columns:
 - In Flow : If the audience has been shared (`True` or `False`)
 - Active in Flow : If the audience expiration date for actively being shared is below today (`True` or `False`)
 
+#### get_last_audience_job
+Display the most recently created audience evaluation job in the connected sandbox. Shows its ID, creation time (ISO format in the local timezone), and status. If there are no jobs, displays a message without writing a file.\
+Arguments:
+* `-s`, `--save` : Save the full job response to `<sandbox>_last_audience_job.json`, including fields not shown in the summary.
+
+```text
+dev> get_last_audience_job
+dev> get_last_audience_job --save
+```
+
 #### create_audiences_job
 Create a job for audience segmentation. Only 50 jobs available per year for production sandboxes.
 Arguments:
@@ -449,6 +459,30 @@ Arguments:
 ### Flow Service
 
 All flow commands require an active sandbox connection. Use `help <command>` for a summary or `<command> -h` for argument help.
+
+#### activate_audiences
+Request an ad-hoc export of audiences already configured on an existing destination activation flow. This does not evaluate audience membership or create a new destination flow.\
+Arguments:
+* `flowId` : REQUIRED : Destination flow ID.
+* `audiences` : REQUIRED : One or more audience IDs, separated by spaces (not a comma-separated string).
+* `-s`, `--streaming` : Use streaming activation. Omit for batch audience activation.
+
+```text
+dev> activate_audiences flow-id audience-id-1 audience-id-2
+dev> activate_audiences streaming-flow-id audience-id-1 --streaming
+```
+
+The command displays the activation response (`order` for batch or `jobs` for streaming) and reports unrecognized/error responses without claiming success. Submission is not confirmation of completed delivery. Streaming activation depends on Adobe's availability and permissions for the destination.
+
+#### activate_datasets
+Request an ad-hoc export of datasets already configured on an existing dataset destination flow.\
+Arguments:
+* `flowId` : REQUIRED : Dataset destination flow ID.
+* `datasets` : REQUIRED : One or more dataset IDs, separated by spaces.
+
+```text
+dev> activate_datasets flow-id dataset-id-1 dataset-id-2
+```
 
 #### create_dataset_http_source
 Create an HTTP streaming endpoint for a specific dataset for XDM compatible payloads (no mapping).\
@@ -833,11 +867,19 @@ Arguments:
 #### build_graph
 Build a graph of all artifacts in the current sandbox and save it in memory for the session.\
 Arguments:
-* `-hd`, `--has_data` : Boolean. Retrieve information for all schemas and datasets. Default True.
-* `-d`, `--detail` : Boolean. Retrieve the path information for the schema and field groups. Default True.
-* `-e`, `--enabled` : Boolean. Build the knowledge graph based on enabled datasets only. Default False.
+* `-hd`, `--has_data` : Boolean. Include only datasets with positive data lake storage, including Profile snapshots. Set `False` to remove this filter. Default True.
+* `-d`, `--detail` : Boolean. Include schema and field-group paths, including observable paths from selected Profile snapshot schemas. Default True.
+* `-e`, `--enabled` : Boolean. Include only datasets enabled for Profile and/or Identity. Default False.
 * `-ex`, `--export` : Boolean. Export the graph to a turtle file (named `<sandbox>.ttl`) once built. Default False.
 * `-v`, `--verbose` : Boolean. If you want to see the progress of the graph building. Default `False`.
+
+These options take explicit boolean values, for example:
+
+```text
+dev> build_graph --has_data False --enabled False --detail True --export True
+```
+
+The graph includes `CATALOG.tableName` metadata and marks selected Profile snapshots with `PROFILE.snapshot true` and a `PROFILE.mergePolicyId` link. Dataset-level triples remain available with `--detail False`. Snapshot discovery requests default-policy snapshots; changing `--has_data` or `--enabled` does not select all merge policies. See the [graph ontology and selection rules](./knowledge-graph.md#dataset-metadata-and-profile-snapshots) and [SPARQL example](./knowledge-graph-usage.md#query-dataset-metadata-and-profile-snapshots).
 
 #### export_graph
 Export the previously built graph (via `build_graph`) to a turtle file.\

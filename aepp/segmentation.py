@@ -741,17 +741,17 @@ class Segmentation:
         **kwargs,
     ) -> list:
         """
-        Returns the list of segment jobs.
+        Returns audience evaluation jobs, newest creationTime first.
         Arguments:
             name : OPTIONAL : Name of the snapshot
-            status : OPTIONAL : Status of the job (PROCESSING,SUCCEEDED)
+            status : OPTIONAL : Status of the job NEW, QUEUED, PROCESSING, SUCCEEDED, FAILED, CANCELLING, CANCELLED. 
             limit : OPTIONAL : Amount of jobs to be retrieved per request (100 max)
             n_results : OPTIONAL : How many total jobs do you want to retrieve.
         """
         if self.loggingEnabled:
             self.logger.debug(f"Starting getJobs")
         path = "/segment/jobs"
-        params = {"snapshot.name": name, "status": status, "limit": limit, "start": 0}
+        params = {"snapshot.name": name, "status": status, "limit": limit, "start": 0 , "sort": "creationTime:desc"}
         lastPage = False
         data = []
         while lastPage != True:
@@ -765,6 +765,17 @@ class Segmentation:
             else:
                 params["start"] += 1
         return data
+
+    def getLatestJob(self) -> dict:
+        """
+        Retrieve the most recently created audience evaluation job.
+        Returns the full job dictionary, or None when no jobs exist.
+        Uses getJobs with a page size of 1 and descending creationTime ordering.
+        """
+        jobs = self.getJobs(limit=1)
+        if not jobs:
+            return None
+        return jobs[0]
 
     def createJob(self, segmentIds: list = None) -> dict:
         """

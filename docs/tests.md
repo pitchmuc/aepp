@@ -62,6 +62,23 @@ python -m pytest tests\test_cli_commands.py tests\flowservice_test.py -k "flow a
 
 These mocked tests do not validate live Flow Service permissions or service-side status/time filtering.
 
+### Offline 0.6.2 regression tests
+
+These suites use mocked connectors and temporary files; they do not require Adobe credentials:
+
+* [`test_ajo.py`](../tests/test_ajo.py) covers the 29 Decisioning operations: list pagination and filters, resource retrieval, create/update payloads, validation, delete responses and request-local decision-item schema headers.
+* [`test_synchronizer.py`](../tests/test_synchronizer.py) covers target-class caching, forced refreshes, reuse of source custom classes across field groups and targets, and target namespace casing for identity and reference-identity descriptors, including new namespaces and existing descriptors.
+* [`test_cli_commands.py`](../tests/test_cli_commands.py) additionally covers latest-audience-job summaries and JSON exports, empty jobs, batch/streaming audience activation, dataset argument forwarding, API error display, required arguments, login requirements, grouped help and argument help.
+* [`destinationinstanceservice_test.py`](../tests/destinationinstanceservice_test.py) checks dataset activation payload construction, request-local headers and invalid mapping input.
+
+Run these suites together:
+
+```powershell
+python -m pytest tests\test_ajo.py tests\test_synchronizer.py tests\test_cli_commands.py tests\destinationinstanceservice_test.py
+```
+
+These tests do not validate live Decisioning or activation permissions, Adobe's acceptance of payloads, delivery completion, or graph discovery against a live sandbox. The graph ontology and SPARQL examples describe the implementation's metadata and filter behavior, not an end-to-end live API test.
+
 ## Environment tests
 You can also run tests to see the different implementation of the module in different python environment: 
 

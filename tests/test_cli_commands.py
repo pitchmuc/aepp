@@ -82,13 +82,134 @@ def trend_figures(monkeypatch):
         plt.close(number)
 
 
-@pytest.mark.parametrize("command", QUERY_COMMANDS + FLOW_COMMANDS + ["get_descriptor", "get_dataset", "get_snapshot_datasets", "extend_fieldgroup_classes"])
+@pytest.mark.parametrize("command", QUERY_COMMANDS + FLOW_COMMANDS + ["get_descriptor", "get_dataset", "get_snapshot_datasets", "extend_fieldgroup_classes", "get_last_audience_job", "activate_audiences", "activate_datasets"])
 def test_commands_require_login(shell, command, capsys):
     instance, service, output = shell
     instance.config = None
     instance.onecmd(command)
     assert "Access Denied" in capsys.readouterr().out
     cli.queryservice.QueryService.assert_not_called()
+
+
+@pytest.mark.parametrize("option", ["", "-s", "--save"])
+def test_latest_audience_job_display_and_save(shell, monkeypatch, tmp_path, option):
+    instance, service, output = shell
+    job = {"id": "job-1", "creationTime": 1793448000000, "status": "SUCCEEDED", "extra": "metadata"}
+    segmentation_service = Mock()
+    segmentation_service.getLatestJob.return_value = job
+    monkeypatch.setattr(cli.segmentation, "Segmentation", Mock(return_value=segmentation_service))
+
+    instance.onecmd(f"get_last_audience_job {option}")
+
+    segmentation_service.getLatestJob.assert_called_once_with()
+    assert "job-1" in output.getvalue()
+    assert "SUCCEEDED" in output.getvalue()
+    assert "(!) Error" not in output.getvalue()
+    export = tmp_path / "dev_last_audience_job.json"
+    if option:
+        assert json.loads(export.read_text()) == job
+    else:
+        assert not export.exists()
+
+
+def test_latest_audience_job_handles_no_jobs(shell, monkeypatch, tmp_path):
+    instance, service, output = shell
+    segmentation_service = Mock()
+    segmentation_service.getLatestJob.return_value = None
+    monkeypatch.setattr(cli.segmentation, "Segmentation", Mock(return_value=segmentation_service))
+
+    instance.onecmd("get_last_audience_job --save")
+
+    assert "No audience jobs found" in output.getvalue()
+    assert not (tmp_path / "dev_last_audience_job.json").exists()
+
+
+@pytest.mark.parametrize("command,method,kwargs,response", [
+    ("activate_audiences flow-1 audience-1 audience-2", "createAdhocAudienceExport",
+     {"activationInfo": {"flow-1": ["audience-1", "audience-2"]}, "streaming": False},
+     {"order": [{"segment": "audience-1", "order": "flow-1"}]}),
+    ("activate_audiences flow-1 audience-1 -s", "createAdhocAudienceExport",
+     {"activationInfo": {"flow-1": ["audience-1"]}, "streaming": True},
+     {"jobs": [{"jobId": "activation-1", "status": "QUEUED"}]}),
+    ("activate_audiences flow-1 audience-1 --streaming", "createAdhocAudienceExport",
+     {"activationInfo": {"flow-1": ["audience-1"]}, "streaming": True},
+     {"jobs": [{"jobId": "activation-1", "status": "QUEUED"}]}),
+    ("activate_datasets flow-1 dataset-1 dataset-2", "createAdHocDatasetExport",
+     {"flowIdToDatasetIds": {"flow-1": ["dataset-1", "dataset-2"]}},
+     {"destinations": [{"flowId": "flow-1", "runId": "activation-1"}]}),
+])
+def test_activation_commands_forward_ids_and_display_response(shell, monkeypatch, command, method, kwargs, response):
+    instance, service, output = shell
+    destination_service = Mock()
+    getattr(destination_service, method).return_value = response
+    factory = Mock(return_value=destination_service)
+    monkeypatch.setattr(cli.destinationinstanceservice, "DestinationInstanceService", factory)
+
+    instance.onecmd(command)
+
+    factory.assert_called_once_with(config=instance.config)
+    getattr(destination_service, method).assert_called_once_with(**kwargs)
+    assert "flow-1" in output.getvalue()
+    assert "Activation response" in output.getvalue()
+    assert "(!) Error" not in output.getvalue()
+
+
+@pytest.mark.parametrize("command,method", [
+    ("activate_audiences", "createAdhocAudienceExport"),
+    ("activate_datasets", "createAdHocDatasetExport"),
+])
+def test_activation_commands_display_api_errors_without_success(shell, monkeypatch, command, method):
+    instance, service, output = shell
+    destination_service = Mock()
+    getattr(destination_service, method).return_value = {"error": "Activation not allowed"}
+    monkeypatch.setattr(cli.destinationinstanceservice, "DestinationInstanceService", Mock(return_value=destination_service))
+
+    instance.onecmd(f"{command} flow-1 resource-1")
+
+    assert "Activation not allowed" in output.getvalue()
+    assert "submitted" not in output.getvalue()
+    assert "successfully" not in output.getvalue()
+
+
+@pytest.mark.parametrize("command", [
+    "get_last_audience_job --unknown", "activate_audiences", "activate_audiences flow-1",
+    "activate_datasets", "activate_datasets flow-1",
+])
+def test_new_audience_and_activation_commands_reject_invalid_arguments(shell, monkeypatch, capsys, command):
+    instance, service, output = shell
+    segmentation_factory = Mock()
+    destination_factory = Mock()
+    monkeypatch.setattr(cli.segmentation, "Segmentation", segmentation_factory)
+    monkeypatch.setattr(cli.destinationinstanceservice, "DestinationInstanceService", destination_factory)
+
+    instance.onecmd(command)
+
+    assert "error:" in capsys.readouterr().err
+    segmentation_factory.assert_not_called()
+    destination_factory.assert_not_called()
+
+
+@pytest.mark.parametrize("command,group,option", [
+    ("get_last_audience_job", "Audiences", "--save"),
+    ("activate_audiences", "Flows", "--streaming"),
+    ("activate_datasets", "Flows", "datasets"),
+])
+def test_new_audience_and_activation_commands_have_help(shell, monkeypatch, capsys, command, group, option):
+    instance, service, output = shell
+    segmentation_factory = Mock()
+    destination_factory = Mock()
+    monkeypatch.setattr(cli.segmentation, "Segmentation", segmentation_factory)
+    monkeypatch.setattr(cli.destinationinstanceservice, "DestinationInstanceService", destination_factory)
+
+    assert command in instance.get_grouped_commands()[group]
+    help_output = StringIO()
+    instance.stdout = help_output
+    instance.onecmd(f"help {command}")
+    assert "Usage:" in help_output.getvalue()
+    instance.onecmd(f"{command} -h")
+    assert option in capsys.readouterr().out
+    segmentation_factory.assert_not_called()
+    destination_factory.assert_not_called()
 
 
 @pytest.mark.parametrize("command,function", [

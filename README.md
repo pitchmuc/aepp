@@ -119,7 +119,7 @@ Be careful that your developer project has the correct setup to access this API 
 The knowledge graph module is a module that allows you to build a Knowledge Graph from a specific sandbox.
 You can then export it and use it in your own AI setup. It would work as an AI assistant that will use the graph knowledge to answer questions regarding your data model and its relationships.\
 
-To use the Knowledge Graph, I recommend you to read the graph knowledge usage documentation [here](./knowledge-graph-usage.md)
+To use the Knowledge Graph, I recommend you to read the graph knowledge usage documentation [here](./docs/knowledge-graph-usage.md)
 
 ## Releases
 
