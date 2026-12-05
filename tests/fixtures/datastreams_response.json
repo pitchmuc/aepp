@@ -1,0 +1,758 @@
+{
+    "_embedded": {
+        "records": [
+            {
+                "data": {
+                    "title": "Example datastream 01",
+                    "enabled": true,
+                    "settings": {
+                        "input": {},
+                        "user_agent_collection": {
+                            "enabled": true
+                        },
+                        "device_lookup": {
+                            "enabled": false,
+                            "info": {
+                                "device": false,
+                                "hardware": false,
+                                "browser": false,
+                                "operating_system": false
+                            }
+                        },
+                        "com_adobe_audiencemanager": {
+                            "enabled": true,
+                            "storedDestinationsEnabled": true,
+                            "urlDestinationsEnabled": true,
+                            "xdmFlattenedFieldsEnabled": false
+                        },
+                        "com_adobe_advertising": {
+                            "enabled": true
+                        }
+                    }
+                },
+                "orgId": "000000000000000000000000@AdobeOrg",
+                "sandboxName": "example-sandbox",
+                "_system": {
+                    "id": "00000000-0000-0000-0000-000000000001",
+                    "revision": 9001,
+                    "createdAt": "2000-01-01T00:01:00Z",
+                    "createdBy": "example-user-01@example.invalid",
+                    "updatedAt": "2000-01-01T00:02:00Z",
+                    "updatedBy": "example-user-01@example.invalid"
+                },
+                "_links": {
+                    "self": {
+                        "href": "/metadata/namespaces/edge/datasets/datastreams/records/00000000-0000-0000-0000-000000000001"
+                    }
+                }
+            },
+            {
+                "data": {
+                    "title": "Example datastream 02",
+                    "enabled": true,
+                    "settings": {
+                        "input": {
+                            "schemaId": "https://ns.adobe.com/exampletenant/schemas/000000000000000000000000000000000000000000000001"
+                        },
+                        "geo_lookup": {
+                            "fields": {
+                                "country": true,
+                                "state_province": true,
+                                "city": true,
+                                "local_timezone_offset": true,
+                                "postal_code": true,
+                                "dma": true,
+                                "timezone": true,
+                                "latitude": true,
+                                "longitude": true,
+                                "local_time": true,
+                                "carrier": true,
+                                "domain": true,
+                                "isp": true,
+                                "connection_type": true,
+                                "proxy_type": true
+                            }
+                        },
+                        "device_lookup": {
+                            "info": {
+                                "device": false,
+                                "hardware": false,
+                                "browser": false,
+                                "operating_system": false
+                            },
+                            "enabled": false
+                        },
+                        "user_agent_collection": {
+                            "enabled": true
+                        },
+                        "com_adobe_experience_platform": {
+                            "enabled": true,
+                            "datasets": {
+                                "event": [
+                                    {
+                                        "datasetId": "000000000000000000000001",
+                                        "primary": true,
+                                        "xdmSchema": "https://ns.adobe.com/exampletenant/schemas/000000000000000000000000000000000000000000000001",
+                                        "flowId": "00000000-0000-0000-0000-000000001001"
+                                    }
+                                ],
+                                "profile": [
+                                    {
+                                        "datasetId": "000000000000000000000002",
+                                        "primary": true,
+                                        "xdmSchema": "https://ns.adobe.com/exampletenant/schemas/000000000000000000000000000000000000000000000002",
+                                        "flowId": "00000000-0000-0000-0000-000000001002"
+                                    }
+                                ]
+                            }
+                        },
+                        "com_adobe_experience_platform_ode": {
+                            "enabled": true,
+                            "containerId": "not-used"
+                        },
+                        "com_adobe_experience_platform_edge_segmentation": {
+                            "enabled": true
+                        },
+                        "com_adobe_experience_platform_edge_destinations": {
+                            "enabled": true
+                        },
+                        "com_adobe_experience_platform_ajo": {
+                            "enabled": true,
+                            "containerId": "not-used"
+                        },
+                        "com_adobe_target": {
+                            "enabled": true,
+                            "propertyToken": "00000000-0000-0000-0000-000000002001",
+                            "environmentId": 9002
+                        },
+                        "com_adobe_experience_platform_brand_concierge": {
+                            "enabled": true
+                        },
+                        "ip_obfuscation": "none",
+                        "state": {
+                            "first_party_id": {
+                                "cookie": {
+                                    "enabled": false
+                                }
+                            }
+                        },
+                        "com_adobe_identity": {
+                            "idSyncEnabled": false
+                        },
+                        "access_type": "mixed",
+                        "com_adobe_media_analytics": {
+                            "enabled": false
+                        },
+                        "com_adobe_analytics": {
+                            "enabled": true,
+                            "visitorIdNamespace": "",
+                            "reportSuites": [
+                                "example.report-suite-01"
+                            ]
+                        },
+                        "edge_routing": {
+                            "enabled": true
+                        }
+                    }
+                },
+                "orgId": "000000000000000000000000@AdobeOrg",
+                "sandboxName": "example-sandbox",
+                "_system": {
+                    "id": "00000000-0000-0000-0000-000000000002",
+                    "revision": 9003,
+                    "createdAt": "2000-01-01T00:03:00Z",
+                    "createdBy": "example-user-02@example.invalid",
+                    "updatedAt": "2000-01-01T00:04:00Z",
+                    "updatedBy": "example-user-02@example.invalid"
+                },
+                "_links": {
+                    "self": {
+                        "href": "/metadata/namespaces/edge/datasets/datastreams/records/00000000-0000-0000-0000-000000000002"
+                    }
+                }
+            },
+            {
+                "data": {
+                    "title": "Example datastream 03",
+                    "enabled": true,
+                    "settings": {
+                        "input": {},
+                        "user_agent_collection": {
+                            "enabled": true
+                        },
+                        "device_lookup": {
+                            "enabled": false,
+                            "info": {
+                                "device": false,
+                                "hardware": false,
+                                "browser": false,
+                                "operating_system": false
+                            }
+                        },
+                        "geo_lookup": {
+                            "fields": {
+                                "country": false,
+                                "state_province": true,
+                                "city": false,
+                                "local_timezone_offset": false,
+                                "postal_code": false,
+                                "dma": false,
+                                "timezone": false,
+                                "latitude": false,
+                                "longitude": false,
+                                "local_time": false,
+                                "carrier": false,
+                                "domain": false,
+                                "isp": false,
+                                "connection_type": false,
+                                "proxy_type": false
+                            }
+                        },
+                        "com_adobe_experience_platform": {
+                            "enabled": true,
+                            "datasets": {
+                                "event": [
+                                    {
+                                        "datasetId": "000000000000000000000003",
+                                        "primary": true,
+                                        "xdmSchema": "https://ns.adobe.com/exampletenant/schemas/000000000000000000000000000000000000000000000003",
+                                        "flowId": "00000000-0000-0000-0000-000000001003"
+                                    },
+                                    {
+                                        "datasetId": "000000000000000000000004",
+                                        "primary": false,
+                                        "xdmSchema": "https://ns.adobe.com/exampletenant/schemas/000000000000000000000000000000000000000000000004",
+                                        "flowId": "00000000-0000-0000-0000-000000001004"
+                                    }
+                                ]
+                            }
+                        },
+                        "com_adobe_experience_platform_ode": {
+                            "enabled": false,
+                            "containerId": "not-used"
+                        },
+                        "com_adobe_experience_platform_edge_segmentation": {
+                            "enabled": false
+                        },
+                        "com_adobe_experience_platform_edge_destinations": {
+                            "enabled": false
+                        },
+                        "com_adobe_experience_platform_ajo": {
+                            "enabled": false,
+                            "containerId": "not-used"
+                        },
+                        "com_adobe_experience_platform_brand_concierge": {
+                            "enabled": true
+                        },
+                        "ip_obfuscation": "none",
+                        "state": {
+                            "first_party_id": {
+                                "cookie": {
+                                    "enabled": false
+                                }
+                            }
+                        },
+                        "com_adobe_identity": {
+                            "idSyncEnabled": true,
+                            "idSyncContainerId": 9004
+                        },
+                        "access_type": "mixed",
+                        "com_adobe_media_analytics": {
+                            "enabled": false
+                        },
+                        "com_adobe_experience_platform_rtml": {
+                            "enabled": false
+                        },
+                        "com_adobe_analytics": {
+                            "enabled": true,
+                            "visitorIdNamespace": "example-visitoridnamespace-01",
+                            "reportSuites__additional": [
+                                "example.report-suite-02",
+                                "example.report-suite-03",
+                                "example.report-suite-04"
+                            ],
+                            "reportSuites": [
+                                "example.report-suite-05",
+                                "example.report-suite-06",
+                                "example.report-suite-07"
+                            ]
+                        },
+                        "com_adobe_target": {
+                            "enabled": true,
+                            "propertyToken": "00000000-0000-0000-0000-000000002002",
+                            "environmentId": 9004,
+                            "thirdPartyIdNamespace": "00000000-0000-0000-0000-000000002002",
+                            "propertyToken__additional": [
+                                "00000000-0000-0000-0000-000000002002"
+                            ]
+                        },
+                        "com_adobe_launch_ssf": {
+                            "enabled": true,
+                            "propertyId": "example-propertyid-01",
+                            "environmentId": "example-environmentid-01"
+                        }
+                    }
+                },
+                "orgId": "000000000000000000000000@AdobeOrg",
+                "sandboxName": "example-sandbox",
+                "_system": {
+                    "id": "00000000-0000-0000-0000-000000000003",
+                    "revision": 9005,
+                    "createdAt": "2000-01-01T00:05:00Z",
+                    "createdBy": "example-user-01@example.invalid",
+                    "updatedAt": "2000-01-01T00:06:00Z",
+                    "updatedBy": "example-user-01@example.invalid"
+                },
+                "_links": {
+                    "self": {
+                        "href": "/metadata/namespaces/edge/datasets/datastreams/records/00000000-0000-0000-0000-000000000003"
+                    }
+                }
+            },
+            {
+                "data": {
+                    "title": "Example datastream 04",
+                    "enabled": true,
+                    "settings": {
+                        "input": {
+                            "schemaId": "https://ns.adobe.com/exampletenant/schemas/000000000000000000000000000000000000000000000001"
+                        },
+                        "user_agent_collection": {
+                            "enabled": true
+                        },
+                        "device_lookup": {
+                            "enabled": false,
+                            "info": {
+                                "device": false,
+                                "hardware": false,
+                                "browser": false,
+                                "operating_system": false
+                            }
+                        }
+                    }
+                },
+                "orgId": "000000000000000000000000@AdobeOrg",
+                "sandboxName": "example-sandbox",
+                "_system": {
+                    "id": "00000000-0000-0000-0000-000000000004",
+                    "revision": 9006,
+                    "createdAt": "2000-01-01T00:07:00Z",
+                    "createdBy": "example-user-01@example.invalid",
+                    "updatedAt": "2000-01-01T00:07:00Z",
+                    "updatedBy": "example-user-01@example.invalid"
+                },
+                "_links": {
+                    "self": {
+                        "href": "/metadata/namespaces/edge/datasets/datastreams/records/00000000-0000-0000-0000-000000000004"
+                    }
+                }
+            },
+            {
+                "data": {
+                    "title": "Example datastream 05",
+                    "enabled": true,
+                    "settings": {
+                        "input": {
+                            "schemaId": "https://ns.adobe.com/exampletenant/schemas/000000000000000000000000000000000000000000000005"
+                        },
+                        "user_agent_collection": {
+                            "enabled": true
+                        },
+                        "device_lookup": {
+                            "enabled": false,
+                            "info": {
+                                "device": false,
+                                "hardware": false,
+                                "browser": false,
+                                "operating_system": false
+                            }
+                        }
+                    }
+                },
+                "orgId": "000000000000000000000000@AdobeOrg",
+                "sandboxName": "example-sandbox",
+                "_system": {
+                    "id": "00000000-0000-0000-0000-000000000005",
+                    "revision": 9006,
+                    "createdAt": "2000-01-01T00:08:00Z",
+                    "createdBy": "example-user-01@example.invalid",
+                    "updatedAt": "2000-01-01T00:08:00Z",
+                    "updatedBy": "example-user-01@example.invalid"
+                },
+                "_links": {
+                    "self": {
+                        "href": "/metadata/namespaces/edge/datasets/datastreams/records/00000000-0000-0000-0000-000000000005"
+                    }
+                }
+            },
+            {
+                "data": {
+                    "title": "Example datastream 06",
+                    "enabled": true,
+                    "settings": {
+                        "input": {
+                            "schemaId": "https://ns.adobe.com/exampletenant/schemas/000000000000000000000000000000000000000000000006"
+                        },
+                        "geo_lookup": {
+                            "fields": {
+                                "country": false,
+                                "state_province": false,
+                                "city": false,
+                                "local_timezone_offset": false,
+                                "postal_code": false,
+                                "dma": false,
+                                "timezone": false,
+                                "latitude": false,
+                                "longitude": false,
+                                "local_time": false,
+                                "carrier": false,
+                                "domain": false,
+                                "isp": false,
+                                "connection_type": false,
+                                "proxy_type": false
+                            }
+                        },
+                        "device_lookup": {
+                            "info": {
+                                "device": false,
+                                "hardware": false,
+                                "browser": false,
+                                "operating_system": false
+                            },
+                            "enabled": false
+                        },
+                        "ip_obfuscation": "none",
+                        "state": {
+                            "first_party_id": {
+                                "cookie": {
+                                    "enabled": false
+                                }
+                            }
+                        },
+                        "com_adobe_identity": {
+                            "idSyncEnabled": false
+                        },
+                        "access_type": "mixed",
+                        "com_adobe_media_analytics": {
+                            "enabled": false
+                        },
+                        "user_agent_collection": {
+                            "enabled": true
+                        }
+                    }
+                },
+                "orgId": "000000000000000000000000@AdobeOrg",
+                "sandboxName": "example-sandbox",
+                "_system": {
+                    "id": "00000000-0000-0000-0000-000000000006",
+                    "revision": 9006,
+                    "createdAt": "2000-01-01T00:09:00Z",
+                    "createdBy": "example-user-03@example.invalid",
+                    "updatedAt": "2000-01-01T00:09:00Z",
+                    "updatedBy": "example-user-03@example.invalid"
+                },
+                "_links": {
+                    "self": {
+                        "href": "/metadata/namespaces/edge/datasets/datastreams/records/00000000-0000-0000-0000-000000000006"
+                    }
+                }
+            },
+            {
+                "data": {
+                    "title": "Example datastream 07",
+                    "enabled": true,
+                    "settings": {
+                        "input": {
+                            "schemaId": "https://ns.adobe.com/exampletenant/schemas/000000000000000000000000000000000000000000000007"
+                        },
+                        "geo_lookup": {
+                            "fields": {
+                                "country": false,
+                                "state_province": false,
+                                "city": false,
+                                "local_timezone_offset": false,
+                                "postal_code": false,
+                                "dma": false,
+                                "timezone": false,
+                                "latitude": false,
+                                "longitude": false,
+                                "local_time": false,
+                                "carrier": false,
+                                "domain": false,
+                                "isp": false,
+                                "connection_type": false,
+                                "proxy_type": false
+                            }
+                        },
+                        "ip_obfuscation": "none",
+                        "state": {
+                            "first_party_id": {
+                                "cookie": {
+                                    "enabled": false
+                                }
+                            }
+                        },
+                        "com_adobe_identity": {
+                            "idSyncEnabled": false
+                        },
+                        "access_type": "mixed",
+                        "com_adobe_media_analytics": {
+                            "enabled": false
+                        },
+                        "device_lookup": {
+                            "info": {
+                                "device": false,
+                                "hardware": false,
+                                "browser": false,
+                                "operating_system": false
+                            },
+                            "enabled": false
+                        },
+                        "user_agent_collection": {
+                            "enabled": true
+                        },
+                        "com_adobe_experience_platform": {
+                            "enabled": true,
+                            "datasets": {
+                                "event": [
+                                    {
+                                        "datasetId": "000000000000000000000005",
+                                        "primary": true,
+                                        "xdmSchema": "https://ns.adobe.com/exampletenant/schemas/000000000000000000000000000000000000000000000008",
+                                        "flowId": "00000000-0000-0000-0000-000000001005"
+                                    }
+                                ]
+                            }
+                        },
+                        "com_adobe_experience_platform_ode": {
+                            "enabled": false,
+                            "containerId": "not-used"
+                        },
+                        "com_adobe_experience_platform_edge_segmentation": {
+                            "enabled": false
+                        },
+                        "com_adobe_experience_platform_edge_destinations": {
+                            "enabled": false
+                        },
+                        "com_adobe_experience_platform_ajo": {
+                            "enabled": false
+                        },
+                        "com_adobe_analytics": {
+                            "enabled": true,
+                            "reportSuites": [
+                                "example.report-suite-07"
+                            ]
+                        },
+                        "com_adobe_target": {
+                            "enabled": true
+                        }
+                    }
+                },
+                "orgId": "000000000000000000000000@AdobeOrg",
+                "sandboxName": "example-sandbox",
+                "_system": {
+                    "id": "00000000-0000-0000-0000-000000000007",
+                    "revision": 9007,
+                    "createdAt": "2000-01-01T00:10:00Z",
+                    "createdBy": "example-user-04@example.invalid",
+                    "updatedAt": "2000-01-01T00:11:00Z",
+                    "updatedBy": "example-user-04@example.invalid"
+                },
+                "_links": {
+                    "self": {
+                        "href": "/metadata/namespaces/edge/datasets/datastreams/records/00000000-0000-0000-0000-000000000007"
+                    }
+                }
+            },
+            {
+                "data": {
+                    "title": "Example datastream 08",
+                    "enabled": true,
+                    "description": "Example description 01",
+                    "settings": {
+                        "input": {
+                            "schemaId": "https://ns.adobe.com/exampletenant/schemas/000000000000000000000000000000000000000000000009"
+                        },
+                        "ip_obfuscation": "none",
+                        "state": {
+                            "first_party_id": {
+                                "cookie": {
+                                    "enabled": false
+                                }
+                            }
+                        },
+                        "com_adobe_identity": {
+                            "idSyncEnabled": false
+                        },
+                        "access_type": "mixed",
+                        "com_adobe_media_analytics": {
+                            "enabled": false
+                        },
+                        "device_lookup": {
+                            "info": {
+                                "device": false,
+                                "hardware": false,
+                                "browser": false,
+                                "operating_system": false
+                            },
+                            "enabled": false
+                        },
+                        "geo_lookup": {
+                            "fields": {
+                                "country": false,
+                                "state_province": false,
+                                "city": false,
+                                "local_timezone_offset": false,
+                                "postal_code": false,
+                                "dma": false,
+                                "timezone": false,
+                                "latitude": false,
+                                "longitude": false,
+                                "local_time": false,
+                                "carrier": false,
+                                "domain": false,
+                                "isp": false,
+                                "connection_type": false,
+                                "proxy_type": false
+                            }
+                        },
+                        "user_agent_collection": {
+                            "enabled": true
+                        }
+                    }
+                },
+                "orgId": "000000000000000000000000@AdobeOrg",
+                "sandboxName": "example-sandbox",
+                "_system": {
+                    "id": "00000000-0000-0000-0000-000000000008",
+                    "revision": 9006,
+                    "createdAt": "2000-01-01T00:12:00Z",
+                    "createdBy": "example-user-05@example.invalid",
+                    "updatedAt": "2000-01-01T00:12:00Z",
+                    "updatedBy": "example-user-05@example.invalid"
+                },
+                "_links": {
+                    "self": {
+                        "href": "/metadata/namespaces/edge/datasets/datastreams/records/00000000-0000-0000-0000-000000000008"
+                    }
+                }
+            },
+            {
+                "data": {
+                    "title": "Example datastream 09",
+                    "enabled": true,
+                    "settings": {
+                        "input": {},
+                        "user_agent_collection": {
+                            "enabled": true
+                        },
+                        "device_lookup": {
+                            "enabled": false,
+                            "info": {
+                                "device": false,
+                                "hardware": false,
+                                "browser": false,
+                                "operating_system": false
+                            }
+                        }
+                    }
+                },
+                "orgId": "000000000000000000000000@AdobeOrg",
+                "sandboxName": "example-sandbox",
+                "_system": {
+                    "id": "00000000-0000-0000-0000-000000000009",
+                    "revision": 9006,
+                    "createdAt": "2000-01-01T00:13:00Z",
+                    "createdBy": "example-user-06@example.invalid",
+                    "updatedAt": "2000-01-01T00:13:00Z",
+                    "updatedBy": "example-user-06@example.invalid"
+                },
+                "_links": {
+                    "self": {
+                        "href": "/metadata/namespaces/edge/datasets/datastreams/records/00000000-0000-0000-0000-000000000009"
+                    }
+                }
+            },
+            {
+                "data": {
+                    "title": "Example datastream 10",
+                    "enabled": true,
+                    "settings": {
+                        "input": {
+                            "schemaId": "https://ns.adobe.com/exampletenant/schemas/00000000000000000000000000000000000000000000000a"
+                        },
+                        "user_agent_collection": {
+                            "enabled": true
+                        },
+                        "device_lookup": {
+                            "enabled": false,
+                            "info": {
+                                "device": false,
+                                "hardware": false,
+                                "browser": false,
+                                "operating_system": false
+                            }
+                        },
+                        "com_adobe_experience_platform": {
+                            "enabled": true,
+                            "datasets": {
+                                "event": [
+                                    {
+                                        "datasetId": "000000000000000000000004",
+                                        "primary": true,
+                                        "xdmSchema": "https://ns.adobe.com/exampletenant/schemas/000000000000000000000000000000000000000000000004",
+                                        "flowId": "00000000-0000-0000-0000-000000001006"
+                                    }
+                                ],
+                                "profile": [
+                                    {
+                                        "datasetId": "000000000000000000000006",
+                                        "primary": true,
+                                        "xdmSchema": "https://ns.adobe.com/exampletenant/schemas/00000000000000000000000000000000000000000000000b",
+                                        "flowId": "00000000-0000-0000-0000-000000001007"
+                                    }
+                                ]
+                            }
+                        },
+                        "com_adobe_experience_platform_ode": {
+                            "enabled": true,
+                            "containerId": "not-used"
+                        },
+                        "com_adobe_experience_platform_edge_segmentation": {
+                            "enabled": true
+                        },
+                        "com_adobe_experience_platform_edge_destinations": {
+                            "enabled": true
+                        },
+                        "com_adobe_experience_platform_ajo": {
+                            "enabled": true
+                        }
+                    }
+                },
+                "orgId": "000000000000000000000000@AdobeOrg",
+                "sandboxName": "example-sandbox",
+                "_system": {
+                    "id": "00000000-0000-0000-0000-00000000000a",
+                    "revision": 9001,
+                    "createdAt": "2000-01-01T00:14:00Z",
+                    "createdBy": "example-user-07@example.invalid",
+                    "updatedAt": "2000-01-01T00:15:00Z",
+                    "updatedBy": "example-user-08@example.invalid"
+                },
+                "_links": {
+                    "self": {
+                        "href": "/metadata/namespaces/edge/datasets/datastreams/records/00000000-0000-0000-0000-00000000000a"
+                    }
+                }
+            }
+        ]
+    },
+    "_links": {
+        "self": {
+            "href": "/metadata/namespaces/edge/datasets/datastreams/records?limit=10&orderby=-updatedAt"
+        },
+        "next": {
+            "href": "/metadata/namespaces/edge/datasets/datastreams/records?start=example-pagination-token%253D&limit=10&orderby=-updatedAt"
+        }
+    }
+}
