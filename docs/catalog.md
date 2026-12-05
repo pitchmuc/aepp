@@ -21,6 +21,7 @@ Alternatively, you can use the docstring in the methods to have more information
       - [getLastBatches](#getlastbatches)
       - [getBatches](#getbatches)
       - [getFailedBatchesDF](#getfailedbatchesdf)
+      - [getFailedBatches](#getfailedbatches)
       - [getBatch](#getbatch)
       - [createBatch](#createbatch)
       - [getResources](#getresources)
@@ -205,17 +206,25 @@ Possible kwargs:
 
 
 #### getBatches
-Retrieve a list of batches.\
-Arguments:
-* limit : Limit response to a specified positive number of objects. Ex. limit=10 (max = 100)
-* n_results : OPTIONAL :  number of result you want to get in total. (will loop - "inf" to get as many as possible)
-* output : OPTIONAL : Can be "raw" response (dict) or "dataframe".\
+
+Retrieve batches from the Catalog `/batches` endpoint.
+
+| Argument | Default | Description |
+| --- | --- | --- |
+| `limit` | `10` | Positive number of batches per request, capped at `100`. |
+| `n_results` | `None` | Total result target. `None` requests one page; `"inf"` continues until an empty page. |
+| `output` | `"raw"` | `"raw"` returns a dictionary keyed by batch ID; `"df"` or `"dataframe"` returns a DataFrame indexed by batch ID; `"list"` returns dictionaries with an added `id` field. |
+
+All output formats support pagination. When `n_results` is supplied, pagination starts
+at offset `0`, advances by `limit`, and stops after reaching the result target or an
+empty page. Complete pages are returned, so the result count can exceed `n_results`.
+Without `n_results`, a supplied `start` offset is forwarded to the API.
+
 Possible kwargs:
 * created : Filter by the Unix timestamp (in milliseconds) when this object was persisted.
 * createdAfter : Exclusively filter records created after this timestamp. 
 * createdBefore : Exclusively filter records created before this timestamp.
-* start : Returns results from a specific offset of objects. This was previously called offset. (see next line)\
-    offset : Will offset to the next limit (sort of pagination)        
+* start : Zero-based starting offset when requesting a single page.
 * updated : Filter by the Unix timestamp (in milliseconds) for the time of last modification.
 * createdUser : Filter by the ID of the user who created this object.
 * dataSet : Used to filter on the related object: &dataSet=dataSetId.
@@ -227,17 +236,70 @@ possible values:"processing","success","failure","queued","retrying","stalled","
 * properties : A comma separated whitelist of top-level object properties to be returned in the response.\
     Used to cut down the number of properties and amount of data returned in the response bodies.
 * size : The number of bytes processed in the batch.\
-/Batches/get_batch, more details : https://www.adobe.io/apis/experienceplatform/home/api-reference.html
+
+```python
+batches = myCat.getBatches(limit=20, dataSet="my-dataset-id", output="list")
+batch_frame = myCat.getBatches(
+    limit=50, n_results=200, status="failed", output="df"
+)
+```
+
+CLI equivalent: [get_batches](./cli.md#get_batches), which displays up to 10 batches
+and exports every retrieved record to JSON.
 
 
 #### getFailedBatchesDF
-Abstraction of getBatches method that focus on failed batches and return a dataframe with the batchId and errors.\
-Also adding some meta data information from the batch information provided.\
-Arguments:
-* limit : Limit response to a specified positive number of objects. Ex. limit=10 (max = 100)
-* n_results : OPTIONAL :  number of result you want to get in total. (will loop)
-* orderBy : OPTIONAL : The order of the batch. Default "desc:created"\
-Possible kwargs: Any additional parameter for filtering the requests
+
+Retrieve failed-batch summaries as a DataFrame indexed by batch ID. The method calls
+`getBatches` with `status="failed"` and adds ingestion metrics and error metadata.
+`errorCode` and `errorMessage` are lists, not joined strings.
+
+| Argument | Default | Description |
+| --- | --- | --- |
+| `limit` | `10` | Positive number of batches per request, capped at `100`. |
+| `n_results` | `None` | Total result target; `"inf"` retrieves pages until empty. Complete pages can exceed the target. |
+| `orderBy` | `"desc:created"` | Newest batches first by default. |
+
+Additional keyword arguments, such as `dataSet`, are forwarded to `getBatches`.
+The returned columns are the summary fields listed under
+[getFailedBatches](#getfailedbatches), except `batchId`, which is the DataFrame index.
+
+```python
+failed_frame = myCat.getFailedBatchesDF(
+    dataSet="my-dataset-id", limit=50, n_results=200
+)
+```
+
+#### getFailedBatches
+
+Retrieve the same failed-batch summaries as a list of dictionaries. Arguments and
+pagination match [getFailedBatchesDF](#getfailedbatchesdf): `limit=10`,
+`n_results=None`, `orderBy="desc:created"`, plus filters such as `dataSet`.
+
+Each summary contains:
+
+| Field | Meaning |
+| --- | --- |
+| `batchId` | Batch ID from the Catalog response key. |
+| `timestamp` | Batch creation timestamp in milliseconds. |
+| `recordsSize` | Records-size metric, default `0` when absent. |
+| `invalidRecordsProfile`, `invalidRecordsIdentity`, `invalidRecordCount` | Invalid-record metrics, default `0` when absent. |
+| `invalidRecordsStreamingValidation`, `invalidRecordsMapper`, `invalidRecordsUnknown` | Additional invalid-record metrics, default `0` when absent. |
+| `errorCode` | List of error codes. |
+| `errorMessage` | List of error descriptions. |
+| `flowId` | First `flowId` tag value, or `None` when the tag is absent. |
+| `dataSetId` | Dataset ID from the first related object, which must have type `dataSet`. |
+| `sandbox` | Batch `sandboxId` value. |
+
+Summaries do not contain `id` or `status` fields. Empty results return `[]`;
+`getFailedBatchesDF` returns an empty DataFrame.
+
+```python
+failed_batches = myCat.getFailedBatches(dataSet="my-dataset-id", limit=20)
+```
+
+CLI equivalent: [get_batches_errors](./cli.md#get_batches_errors), which displays
+and exports only the first 10 failed-batch summaries.
 
 
 #### getBatch
@@ -604,7 +666,7 @@ Name of that method : `getFailedBatchesDF`\
 More data can be found by the `getBatch` method but this simplified method can be useful as reporting.\
 It will provide you the following information:
 
-* batchId
+* batchId (DataFrame index, not a column)
 * timestamp
 * recordsSize
 * invalidRecordsProfile
@@ -617,7 +679,7 @@ It will provide you the following information:
 * errorMessage
 * flowId (if available)
 * dataSetId
-* sandboxId
+* sandbox (the batch's `sandboxId` value)
 
 This method is useful as it returns a dataframe that you can save for reporting or passing along to your adobe representative.
 

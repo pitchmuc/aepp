@@ -227,13 +227,16 @@ class Catalog:
         return res
         
 
-    def getBatches(self,limit:int=10, n_results:int=None,output:str='raw',**kwargs)->Union[pd.DataFrame,dict]:
+    def getBatches(self,limit:int=10, n_results:int|str|None=None,output:str='raw',**kwargs)->Union[pd.DataFrame,dict,list[dict]]:
         """
-        Retrieve a list of batches.
+        Retrieve batches, optionally paging and converting the response.
         Arguments:
-            limit : Limit response to a specified positive number of objects. Ex. limit=10 (max = 100)
-            n_results : OPTIONAL :  number of result you want to get in total. (will loop - "inf" to get as many as possible)
-            output : OPTIONAL : Can be "raw" response (dict) or "dataframe".
+            limit : OPTIONAL : Number of objects per request. Default 10, capped at 100.
+            n_results : OPTIONAL : Total result target; None requests one page.
+                Use "inf" to continue until an empty page. Complete pages can exceed the target.
+            output : OPTIONAL : "raw" returns a dictionary keyed by batch ID (default).
+                "df" or "dataframe" returns a DataFrame indexed by batch ID.
+                "list" returns batch dictionaries with an added id field.
         Possible kwargs:
             created : Filter by the Unix timestamp (in milliseconds) when this object was persisted.
             createdAfter : Exclusively filter records created after this timestamp. 
@@ -271,22 +274,24 @@ class Catalog:
                 res = self.connector.getData(self.endpoint+path,
                             headers=self.header, params=params)
                 list_return.update(**res)
-            if output=="dataframe":
-                return pd.DataFrame(list_return).T
-            return list_return
-        res = self.connector.getData(self.endpoint+path,
-                            headers=self.header, params=params)
-        if output=="dataframe":
+            res = list_return
+        else:
+            res = self.connector.getData(self.endpoint+path,
+                                headers=self.header, params=params)
+        if output=="dataframe" or output=="df":
             return pd.DataFrame(res).T
+        if output=="list":
+            return [{**item, "id": key} for key, item in res.items()]
         return res
 
-    def getFailedBatchesDF(self,limit:int=10,n_results: str=None,orderBy:str="desc:created",**kwargs)->pd.DataFrame:
+    def getFailedBatchesDF(self,limit:int=10,n_results: int|str|None=None,orderBy:str="desc:created",**kwargs)->pd.DataFrame:
         """
-        Abstraction of getBatches method that focus on failed batches and return a dataframe with the batchId and errors.
-        Also adding some meta data information from the batch information provided.
+        Retrieve failed-batch summaries as a DataFrame indexed by batch ID.
+        Error codes and messages remain lists; ingestion metrics and metadata are included.
         Arguments:
-            limit : Limit response to a specified positive number of objects. Ex. limit=10 (max = 100)
-            n_results : OPTIONAL :  number of result you want to get in total. (will loop)
+            limit : OPTIONAL : Number of objects per request. Default 10, capped at 100.
+            n_results : OPTIONAL : Total result target; None requests one page.
+                Use "inf" to continue until an empty page.
             orderBy : OPTIONAL : The order of the batch. Default "desc:created"
         Possible kwargs: Any additional parameter for filtering the requests
         """
@@ -315,6 +320,44 @@ class Catalog:
                 }
         df = pd.DataFrame(dict_failed).T
         return df
+    
+    def getFailedBatches(self,limit:int=10,n_results: int|str|None=None,orderBy:str="desc:created",**kwargs)->list:
+        """
+        Retrieve failed-batch summaries as a list containing batchId and error details.
+        Error codes and messages remain lists; ingestion metrics and metadata are included.
+        The summaries do not include status or id fields.
+        Arguments:
+            limit : OPTIONAL : Number of objects per request. Default 10, capped at 100.
+            n_results : OPTIONAL : Total result target; None requests one page.
+                Use "inf" to continue until an empty page.
+            orderBy : OPTIONAL : The order of the batch. Default "desc:created"
+        Possible kwargs: Any additional parameter for filtering the requests
+        """
+        res = self.getBatches(status="failed",orderBy=orderBy,limit=limit,n_results=n_results,**kwargs)
+        if self.loggingEnabled:
+            self.logger.debug(f"Starting getFailedBatchesDF")
+        list_failed = []
+        for batch in res:
+            if type(batch) == str:
+                if res.get(batch,{}).get('relatedObjects',[{'type':'unknown'}])[0]['type'] == "dataSet":
+                    datasetId = res[batch]['relatedObjects'][0]['id']
+                list_failed.append({
+                    "batchId" : batch,
+                    "timestamp" : res[batch]['created'],
+                    "recordsSize" : res[batch].get('metrics',{}).get('recordsSize',0),
+                    "invalidRecordsProfile" : res[batch].get('metrics',{}).get('invalidRecordsProfile',0),
+                    "invalidRecordsIdentity" : res[batch].get('metrics',{}).get('invalidRecordsIdentity',0),
+                    "invalidRecordCount" : res[batch].get('metrics',{}).get('invalidRecordCount',0),
+                    "invalidRecordsStreamingValidation" : res[batch].get('metrics',{}).get('invalidRecordsStreamingValidation',0),
+                    "invalidRecordsMapper" : res[batch].get('metrics',{}).get('invalidRecordsMapper',0),
+                    "invalidRecordsUnknown" : res[batch].get('metrics',{}).get('invalidRecordsUnknown',0),
+                    "errorCode" : [er['code'] for er in res[batch]['errors']],
+                    "errorMessage" : [er['description'] for er in res[batch]['errors']],
+                    "flowId" : res[batch].get('tags',{}).get('flowId',[None])[0],
+                    "dataSetId" : datasetId,
+                    "sandbox" : res[batch]['sandboxId'],
+                })
+        return list_failed
 
     def getBatch(self, batch_id: str = None)->dict:
         """
