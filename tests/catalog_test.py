@@ -10,8 +10,10 @@
 
 from aepp.catalog import Catalog
 from aepp.schema import Schema
+from copy import deepcopy
 import unittest
 from unittest.mock import patch, MagicMock
+import pandas as pd
 
 
 class CatalogTest(unittest.TestCase):
@@ -50,7 +52,45 @@ class CatalogTest(unittest.TestCase):
         assert True
 
     def test_catalog_get_batches(self):
-        assert True
+        records = {
+            "batch-1": {"status": "failed", "created": 1000},
+            "batch-2": {"status": "success", "created": 2000},
+        }
+        for paginated in (False, True):
+            for output in ("raw", "list", "df", "dataframe"):
+                with self.subTest(paginated=paginated, output=output):
+                    cat = object.__new__(Catalog)
+                    cat.endpoint = "https://example.invalid/catalog"
+                    cat.header = {"x-sandbox-name": "dev"}
+                    cat.loggingEnabled = False
+                    cat.connector = MagicMock()
+                    pages = (
+                        [{"batch-1": records["batch-1"]}, {"batch-2": records["batch-2"]}]
+                        if paginated else [records]
+                    )
+                    cat.connector.getData.side_effect = deepcopy(pages)
+
+                    result = cat.getBatches(
+                        limit=1 if paginated else 10,
+                        n_results=2 if paginated else None,
+                        output=output,
+                        dataSet="example-dataset",
+                    )
+
+                    if output == "raw":
+                        self.assertEqual(result, records)
+                    elif output == "list":
+                        self.assertEqual(result, [
+                            {"status": "failed", "created": 1000, "id": "batch-1"},
+                            {"status": "success", "created": 2000, "id": "batch-2"},
+                        ])
+                    else:
+                        pd.testing.assert_frame_equal(result, pd.DataFrame(records).T)
+                    self.assertEqual(cat.connector.getData.call_count, 2 if paginated else 1)
+                    self.assertEqual(
+                        cat.connector.getData.call_args.kwargs["params"]["dataSet"],
+                        "example-dataset",
+                    )
 
     def test_catalog_get_failed_batches_df(self):
         assert True
