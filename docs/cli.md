@@ -10,6 +10,7 @@ The AEPP Command Line Interface (CLI) is a powerful tool that allows developers 
 - [Available Commands](#available-commands)
   - [Configs](#configs)
   - [Schema Methods](#schema-methods)
+  - [Edge Methods](#edge-methods)
   - [Dataset Methods](#dataset-methods)
   - [Audience Methods](#audience-methods)
   - [Flow Service](#flow-service)
@@ -287,12 +288,115 @@ Arguments:
 Create the B2B identities and schema and relationship for the current sandbox.\
 combination of `createB2BIdentities` in the `identity` module and `createB2Bschemas` in `schema` module. 
 
+### Edge Methods
+
+These commands require an active sandbox connection. They appear under **Edge** in
+the grouped `help` output and use the current sandbox configuration.
+
+#### get_datastreams
+
+List datastreams in the current sandbox using
+[`Edge.getDatastreams`](./edge.md#getdatastreams). Pagination is handled by the Edge
+module, with the most recently updated records requested first.
+
+The console table contains:
+
+| Column | Meaning |
+| --- | --- |
+| ID | Datastream ID. |
+| Name | Datastream title. |
+| Platform | `True` when `com_adobe_experience_platform.enabled` is `True`. |
+| Analytics | `True` when `com_adobe_analytics.enabled` is `True`. |
+| Target | `True` when `com_adobe_target.enabled` is `True`. |
+| SSF | `True` when `com_adobe_launch_ssf.enabled` is `True` (server-side forwarding). |
+| Audience Manager | `True` when `com_adobe_audiencemanager.enabled` is `True`. |
+| Advertising | `True` when `com_adobe_advertising.enabled` is `True` (Adobe Advertising). |
+
+Service flags are read from the datastream's `settings`. Missing services or missing
+`enabled` flags display as `False`.
+
+Arguments:
+* `-f`, `--filter` : Optional case-insensitive partial match on the datastream name.
+
+The table is only an aggregated console view. Full matching records are automatically
+exported to `<sandbox>_datastreams.json` in the current directory, preserving their
+original structure, all settings and record metadata, including any `data` wrappers.
+Empty results display a message and export an empty JSON list (`[]`).
+
+Examples:
+```text
+prod> get_datastreams
+prod> get_datastreams --filter web
+```
+
+#### get_datastream
+
+Display the complete JSON definition of one datastream using
+[`Edge.getDatastream`](./edge.md#getdatastream), and automatically save it to
+`datastream_<datastream_id>.json` in the current directory.
+
+Arguments:
+* `datastream_id` : Required, non-empty datastream ID. Name lookup is not supported.
+
+Example:
+```text
+prod> get_datastream mydatastreamId
+```
+
+Both commands report retrieval errors and malformed responses without exporting
+misleading results. No `--save` flag is needed: successful retrievals always export,
+overwriting an existing file with the same name.
+Use `help get_datastreams` / `help get_datastream` for command summaries, or
+`get_datastreams -h` / `get_datastream -h` for argument help.
+
 ### Dataset Methods
 
 #### get_datasets
 List all datasets in the current sandbox.\
 Also save the result in a CSV file.\
 * `-f`, `--filter`: filter the dataset returned based name and on lower case and partial match of that string
+
+#### get_batches
+
+Arguments:
+* `-d`, `--dataSet` : Optional Dataset ID filter, not a dataset name. Passed to Catalog
+  as `dataSet`.
+* `-l`, `--limit` : Positive integer number of batches to request, default `100`.
+  Catalog caps the request limit at `100`.
+
+The console shows up to 10 batches with **ID**, **Status** and **Created At**.\
+Creation timestamps are displayed as local ISO-format date/time values without  fractional seconds. All retrieved records are exported as a JSON list, including each batch's `id`:
+* Without a Dataset ID: `<sandbox>_batches.json`.
+* With a Dataset ID: `<sandbox>_<dataset_id>_batches.json`.
+
+The command makes one request and does not paginate. For more batches, use the Python method's `n_results` argument. Empty results produce an empty table and export `[]`.\
+Successful exports overwrite an existing file with the same name; no `--save` flag is
+required.
+
+```text
+dev> get_batches
+dev> get_batches -d my-dataset-id -l 20
+```
+
+#### get_batches_errors
+Arguments:
+* `-d`, `--dataSet` : Optional Dataset ID filter, passed to Catalog as `dataSet`.
+* `-l`, `--limit` : Positive integer number of failed batches to request, default `100`.
+
+The console shows up to 10 summaries with **ID** (from `batchId`), **Error Code** and
+**Error Message**. Multiple codes or messages are joined with commas for display.
+The JSON export retains the original error lists and summary metadata:
+* Without a Dataset ID: `<sandbox>_batches_errors.json`.
+* With a Dataset ID: `<sandbox>_<dataset_id>_batches_errors.json`.
+
+```text
+dev> get_batches_errors
+dev> get_batches_errors --dataSet my-dataset-id --limit 20
+```
+
+Use `help get_batches` / `help get_batches_errors` for command summaries, or add `-h`
+to either command for argument help. Retrieval exceptions are reported as errors
+without exporting a successful result.
 
 #### get_dataset
 Display a single dataset's JSON definition and save it to `dataset_<dataset_id>.json`.\
