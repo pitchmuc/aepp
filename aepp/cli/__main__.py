@@ -1,6 +1,6 @@
 import aepp
 from aepp import synchronizer, schema, schemamanager, fieldgroupmanager, datatypemanager, identity, queryservice,catalog,flowservice,sandboxes, segmentation, customerprofile, knowledgegraph, deletion
-from aepp import destinationinstanceservice
+from aepp import destinationinstanceservice, edge
 from aepp.cli.upsfieldsanalyzer import UpsFieldsAnalyzer
 import argparse, cmd, shlex, json
 from functools import wraps
@@ -1295,6 +1295,84 @@ class ServiceShell(cmd.Cmd):
             return
         
     @login_required
+    def do_get_datastreams(self, args: Any) -> None:
+        """
+        List datastreams with ID, name and Platform/Analytics/Target/SSF/AAM/Adobe Advertising enabled flags.
+        Usage: get_datastreams [-f FILTER]
+        Export full matching records to <sandbox>_datastreams.json automatically.
+        """
+        parser = argparse.ArgumentParser(prog="get_datastreams", add_help=True)
+        parser.add_argument("-f", "--filter", default="", help="Case-insensitive partial match on datastream name")
+        try:
+            args = parser.parse_args(shlex.split(args))
+            aepp_edge = edge.Edge(config=self.config)
+            datastreams = aepp_edge.getDatastreams()
+            if not isinstance(datastreams, list):
+                raise ValueError(f"Datastream retrieval failed: {datastreams}")
+            if datastreams:
+                table = Table(title=f"Datastreams in Sandbox: {self.config.sandbox}")
+                table.add_column("ID", style="cyan")
+                table.add_column("Name", style="magenta")
+                service_keys = (
+                    ("Platform", "com_adobe_experience_platform"),
+                    ("Analytics", "com_adobe_analytics"),
+                    ("Target", "com_adobe_target"),
+                    ("SSF", "com_adobe_launch_ssf"),
+                    ("Audience Manager", "com_adobe_audiencemanager"),
+                    ("Adobe Advertising", "com_adobe_advertising"),
+                )
+                for name, _ in service_keys:
+                    table.add_column(name, style="green")
+                for definition in datastreams:
+                    settings = definition.get("settings", {})
+                    flags = [
+                        str(settings.get(key, {}).get("enabled", False) is True)
+                        for _, key in service_keys
+                    ]
+                    flags = ["[green]True[/green]" if flag == "True" else "[red]False[/red]" for flag in flags]
+                    datastream_id = definition.get("id", "N/A")
+                    table.add_row(str(datastream_id), definition["title"], *flags)
+                console.print(table)
+            else:
+                console.print("No datastreams found.", style="yellow")
+
+            filename = f"{self.config.sandbox}_datastreams.json"
+            with open(filename, "w", encoding="utf-8") as file:
+                json.dump(datastreams, file, indent=2)
+            console.print(f"Datastreams exported to {filename}", style="green")
+        except Exception as e:
+            console.print(f"(!) Error: {str(e)}", style="red")
+        except SystemExit:
+            return
+
+    @login_required
+    def do_get_datastream(self, args: Any) -> None:
+        """
+        Display a datastream's full JSON definition by ID.
+        Usage: get_datastream <datastream_id>
+        Export the definition to datastream_<datastream_id>.json automatically.
+        """
+        parser = argparse.ArgumentParser(prog="get_datastream", add_help=True)
+        parser.add_argument("datastream_id", help="ID of the datastream to retrieve")
+        try:
+            args = parser.parse_args(shlex.split(args))
+            if not args.datastream_id.strip():
+                parser.error("Datastream ID must not be empty.")
+            aepp_edge = edge.Edge(config=self.config)
+            datastream = aepp_edge.getDatastream(datastreamId=args.datastream_id)
+            if not isinstance(datastream, dict) or not isinstance(datastream.get("settings"), dict):
+                raise ValueError(f"Datastream retrieval failed: {datastream}")
+            console.print_json(data=datastream)
+            filename = f"datastream_{args.datastream_id}.json"
+            with open(filename, "w", encoding="utf-8") as file:
+                json.dump(datastream, file, indent=2)
+            console.print(f"Datastream definition exported to {filename}", style="green")
+        except Exception as e:
+            console.print(f"(!) Error: {str(e)}", style="red")
+        except SystemExit:
+            return
+
+    @login_required
     def do_get_datasets(self, args:Any) -> None:
         """List all datasets in the current sandbox"""
         parser = argparse.ArgumentParser(prog='get_datasets', add_help=True)
@@ -1323,6 +1401,90 @@ class ServiceShell(cmd.Cmd):
                 )
             console.print(table)
             console.print(f"Datasets exported to {self.config.sandbox}_datasets.csv", style="green")
+        except Exception as e:
+            console.print(f"(!) Error: {str(e)}", style="red")
+        except SystemExit:
+            return
+
+    @login_required
+    def do_get_batches(self, args:Any) -> None:
+        """
+        List newest batches in the current sandbox and display up to 10 rows.
+        Usage: get_batches [-d DATASET_ID] [-l LIMIT]
+        Request up to LIMIT batches (default 100, capped at 100).
+        Export all retrieved records to <sandbox>_batches.json, or
+        <sandbox>_<dataset_id>_batches.json when filtering by dataset ID.
+        """
+        parser = argparse.ArgumentParser(prog='get_batches', add_help=True)
+        parser.add_argument("-d","--dataSet",help="Filter the batches return by dataset ID",type=str,default="")
+        parser.add_argument("-l","--limit",help="Number of batches to request (default 100, capped at 100)",type=int,default=100)
+        try:
+            args = parser.parse_args(shlex.split(args))
+            aepp_cat = catalog.Catalog(config=self.config)
+            if args.dataSet:
+                batches = aepp_cat.getBatches(dataSet=args.dataSet,limit=args.limit,orderBy="desc:created",output="list")
+            else:
+                batches = aepp_cat.getBatches(limit=args.limit,orderBy="desc:created",output="list")
+            table = Table(title=f"Last 10 batches in Sandbox: {self.config.sandbox} (Sample)")
+            table.add_column("ID", style="white")
+            table.add_column("Status", style="yellow")
+            table.add_column("Created At", style="magenta")
+            for batch in batches[:10]:
+                table.add_row(
+                    batch.get("id","N/A"),
+                    batch.get("status","N/A"),
+                    datetime.fromtimestamp(batch.get("created",1000)/1000).isoformat().split('.')[0]
+                )
+            console.print(table)
+            if args.dataSet:
+                filename = f'{self.config.sandbox}_{args.dataSet}_batches.json'
+            else:
+                filename = f'{self.config.sandbox}_batches.json'
+            with open(filename, 'w', newline='') as f:
+                json.dump(batches, f, indent=2)
+            console.print(f"Batches exported to {filename}", style="green")
+        except Exception as e:
+            console.print(f"(!) Error: {str(e)}", style="red")
+        except SystemExit:
+            return
+
+    @login_required
+    def do_get_batches_errors(self,args:Any) -> None:
+        """
+        List errors from failed batches in the current sandbox.
+        Usage: get_batches_errors [-d DATASET_ID] [-l LIMIT]
+        Request up to LIMIT failed batches (default 100, capped at 100).
+        Display only the first 10 summaries and export all to <sandbox>_batches_errors.json,
+        or <sandbox>_<dataset_id>_batches_errors.json when filtering by dataset ID.
+        """
+        parser = argparse.ArgumentParser(prog='get_batches_errors', add_help=True)
+        parser.add_argument("-d","--dataSet",help="filter by dataset ID",type=str,default=None)
+        parser.add_argument("-l","--limit",help="Number of failed batches to request (default 100, capped at 100)",type=int,default=100)
+        try:
+            args = parser.parse_args(shlex.split(args))
+            aepp_cat = catalog.Catalog(config=self.config)
+            if args.dataSet:
+                errors = aepp_cat.getFailedBatches(dataSet=args.dataSet,limit=args.limit)
+            else:
+                errors = aepp_cat.getFailedBatches(limit=args.limit)
+            table = Table(title=f"Last 10 batches with errors in Sandbox: {self.config.sandbox} (Sample)")
+            table.add_column("ID", style="white")
+            table.add_column("Error Code", style="yellow")
+            table.add_column("Error Message", style="magenta")
+            for batch in errors[:10]:
+                table.add_row(
+                    batch.get("batchId","N/A"),
+                    ", ".join(batch.get("errorCode",[])),
+                    ", ".join(batch.get("errorMessage",[]))
+                )
+            console.print(table)
+            if args.dataSet:
+                filename = f"{self.config.sandbox}_{args.dataSet}_batches_errors.json"
+            else:
+                filename = f"{self.config.sandbox}_batches_errors.json"
+            with open(filename, 'w') as f:
+                json.dump(errors, f, indent=2)
+            console.print(f"Batches errors exported to {filename}", style="green")
         except Exception as e:
             console.print(f"(!) Error: {str(e)}", style="red")
         except SystemExit:
@@ -2289,7 +2451,7 @@ class ServiceShell(cmd.Cmd):
             activationInfo = {
                 args.flowId:args.audiences
             }
-            res = aepp_dest.createAdhocAudienceExport(flowIdToDatasetIds=activationInfo, streaming=args.streaming)
+            res = aepp_dest.createAdhocAudienceExport(activationInfo=activationInfo, streaming=args.streaming)
             if 'order' in res or 'jobs' in res:
                 console.print(f"Audience activation submitted for flow '{args.flowId}'", style="green")
                 console.print(f"Activation response: {res}", style="green")
@@ -3656,7 +3818,10 @@ class ServiceShell(cmd.Cmd):
                    "get_descriptors",
                    "get_descriptor"
                    ],
+        "Edge": ["get_datastreams", "get_datastream"],
         "Datasets": ["get_datasets",
+                     "get_batches",
+                     "get_batches_errors",
                      "get_dataset",
                      "get_datasets_tablenames",
                      "get_datasets_infos",

@@ -1,4 +1,5 @@
 import json
+from copy import deepcopy
 from decimal import Decimal
 from datetime import datetime, timezone
 from io import StringIO
@@ -37,6 +38,9 @@ FLOW_COMMANDS = [
     "get_flow_errors",
     "get_flow_partial_success",
 ]
+
+DATASTREAM_COMMANDS = ["get_datastreams", "get_datastream"]
+BATCH_COMMANDS = ["get_batches", "get_batches_errors"]
 
 INTERACTIVE_REPORTS = [
     ("query_history_meta accounts", "queryHistoryMeta", {"table": "accounts"}, "dev_history_meta.csv"),
@@ -82,13 +86,421 @@ def trend_figures(monkeypatch):
         plt.close(number)
 
 
-@pytest.mark.parametrize("command", QUERY_COMMANDS + FLOW_COMMANDS + ["get_descriptor", "get_dataset", "get_snapshot_datasets", "extend_fieldgroup_classes", "get_last_audience_job", "activate_audiences", "activate_datasets"])
+@pytest.mark.parametrize("command", QUERY_COMMANDS + FLOW_COMMANDS + DATASTREAM_COMMANDS + BATCH_COMMANDS + ["get_descriptor", "get_dataset", "get_snapshot_datasets", "extend_fieldgroup_classes", "get_last_audience_job", "activate_audiences", "activate_datasets"])
 def test_commands_require_login(shell, command, capsys):
     instance, service, output = shell
     instance.config = None
     instance.onecmd(command)
     assert "Access Denied" in capsys.readouterr().out
     cli.queryservice.QueryService.assert_not_called()
+
+
+@pytest.fixture
+def datastream_service(monkeypatch):
+    api = Mock()
+    monkeypatch.setattr(cli.edge, "Edge", Mock(return_value=api))
+    return api
+
+
+@pytest.fixture
+def batch_service(monkeypatch):
+    api = object.__new__(cli.catalog.Catalog)
+    api.endpoint = "https://example.invalid/catalog"
+    api.header = {"x-sandbox-name": "dev"}
+    api.loggingEnabled = False
+    api.connector = Mock()
+    monkeypatch.setattr(cli.catalog, "Catalog", Mock(return_value=api))
+    return api
+
+
+@pytest.fixture
+def batch_records() -> dict:
+    return {
+        f"batch-{index:02d}": {
+            "status": "failed",
+            "created": 1700000000000 + index * 60000,
+            "sandboxId": "example-sandbox",
+            "relatedObjects": [{"type": "dataSet", "id": "example-dataset"}],
+            "metrics": {"recordsSize": 100 + index, "invalidRecordCount": 1},
+            "tags": {"flowId": ["example-flow"]},
+            "errors": [{
+                "code": f"ERROR_{index:02d}",
+                "description": f"Example ingestion failure {index:02d}",
+            }],
+        }
+        for index in range(12)
+    }
+
+
+@pytest.mark.parametrize("arguments,dataset,limit", [
+    ("", None, 100),
+    ("-d example-dataset -l 12", "example-dataset", 12),
+    ("--dataSet example-dataset --limit 250", "example-dataset", 100),
+])
+def test_batches_display_ids_and_export_all_retrieved_records(
+    shell, batch_service, batch_records, tmp_path, arguments, dataset, limit,
+):
+    instance, _, output = shell
+    batch_service.connector.getData.return_value = deepcopy(batch_records)
+    expected = [{**record, "id": batch_id} for batch_id, record in batch_records.items()]
+    filename = f"dev_{dataset}_batches.json" if dataset else "dev_batches.json"
+
+    instance.onecmd(f"get_batches {arguments}")
+
+    params = {"limit": limit, "orderBy": "desc:created"}
+    if dataset:
+        params["dataSet"] = dataset
+    batch_service.connector.getData.assert_called_once_with(
+        batch_service.endpoint + "/batches", headers=batch_service.header, params=params,
+    )
+    assert json.loads((tmp_path / filename).read_text(encoding="utf-8")) == expected
+    text = output.getvalue()
+    for batch_id in list(batch_records)[:10]:
+        assert batch_id in text
+    for batch_id in list(batch_records)[10:]:
+        assert batch_id not in text
+    assert f"Batches exported to {filename}" in text
+    assert "(!) Error" not in text
+
+
+@pytest.mark.parametrize("arguments,dataset,limit", [
+    ("", None, 100),
+    ("-d example-dataset -l 12", "example-dataset", 12),
+    ("--dataSet example-dataset --limit 250", "example-dataset", 100),
+])
+def test_batches_errors_are_displayed_and_exported_from_failed_summaries(
+    shell, batch_service, batch_records, tmp_path, arguments, dataset, limit,
+):
+    instance, _, output = shell
+    batch_service.connector.getData.return_value = deepcopy(batch_records)
+    filename = f"dev_{dataset}_batches_errors.json" if dataset else "dev_batches_errors.json"
+    expected = [
+        {
+            "batchId": batch_id,
+            "timestamp": record["created"],
+            "recordsSize": record["metrics"]["recordsSize"],
+            "invalidRecordsProfile": 0,
+            "invalidRecordsIdentity": 0,
+            "invalidRecordCount": 1,
+            "invalidRecordsStreamingValidation": 0,
+            "invalidRecordsMapper": 0,
+            "invalidRecordsUnknown": 0,
+            "errorCode": [record["errors"][0]["code"]],
+            "errorMessage": [record["errors"][0]["description"]],
+            "flowId": "example-flow",
+            "dataSetId": "example-dataset",
+            "sandbox": "example-sandbox",
+        }
+        for batch_id, record in list(batch_records.items())[:10]
+    ]
+
+    instance.onecmd(f"get_batches_errors {arguments}")
+
+    params = {"limit": limit, "status": "failed", "orderBy": "desc:created"}
+    if dataset:
+        params["dataSet"] = dataset
+    batch_service.connector.getData.assert_called_once_with(
+        batch_service.endpoint + "/batches", headers=batch_service.header, params=params,
+    )
+    assert json.loads((tmp_path / filename).read_text(encoding="utf-8")) == expected
+    text = output.getvalue()
+    for batch in expected:
+        assert batch["batchId"] in text
+        assert batch["errorCode"][0] in text
+        assert batch["errorMessage"][0] in text
+    for batch_id in list(batch_records)[10:]:
+        assert batch_id not in text
+    assert f"Batches errors exported to {filename}" in text
+    assert "(!) Error" not in text
+
+
+@pytest.mark.parametrize("command", BATCH_COMMANDS)
+def test_batches_commands_have_grouped_and_detailed_help(
+    shell, batch_service, capsys, command,
+):
+    instance, _, _ = shell
+    assert set(BATCH_COMMANDS) <= set(instance.get_grouped_commands()["Datasets"])
+    instance.stdout = StringIO()
+
+    instance.onecmd(f"help {command}")
+
+    assert "Usage:" in instance.stdout.getvalue()
+    assert "export" in instance.stdout.getvalue().lower()
+    instance.onecmd(f"{command} -h")
+    assert f"usage: {command}" in capsys.readouterr().out
+    batch_service.connector.getData.assert_not_called()
+
+
+@pytest.mark.parametrize("option,expected_ids", [
+    ("", ["web-1", "mobile-1"]),
+    ("-f WEB", ["web-1"]),
+    ("--filter mobile", ["mobile-1"]),
+])
+def test_datastreams_display_and_export_matching_records(
+    shell, datastream_service, tmp_path, option, expected_ids,
+):
+    instance, service, output = shell
+    records = [
+        {
+            "id": "web-1", "updatedAt": "2026-12-03T10:00:00Z",
+            "data": {
+                "title": "Web collection", "description": "Browser events",
+                "enabled": False,
+                "settings": {
+                    "com_adobe_experience_platform": {"enabled": True},
+                    "com_adobe_analytics": {"enabled": False},
+                    "com_adobe_target": {"enabled": True},
+                    "custom": True,
+                },
+            },
+        },
+        {
+            "id": "mobile-1", "title": "Mobile collection", "enabled": True,
+            "settings": {
+                "com_adobe_analytics": {"enabled": True},
+                "com_adobe_launch_ssf": {"enabled": True},
+            },
+        },
+    ]
+    datastream_service.getDatastreams.return_value = records
+
+    instance.onecmd(f"get_datastreams {option}")
+
+    cli.edge.Edge.assert_called_once_with(config=instance.config)
+    datastream_service.getDatastreams.assert_called_once_with()
+    exported = json.loads((tmp_path / "dev_datastreams.json").read_text(encoding="utf-8"))
+    assert exported == [record for record in records if record["id"] in expected_ids]
+    expected_cells = {
+        "web-1": ["web-1", "Web", "collection", "True", "False", "True", "False", "False", "False"],
+        "mobile-1": ["mobile-1", "Mobile", "collection", "False", "True", "False", "True", "False", "False"],
+    }
+    for record_id in expected_ids:
+        line = next(line for line in output.getvalue().splitlines() if record_id in line)
+        assert line.replace("\u2502", " ").split() == expected_cells[record_id]
+    for column in ("ID", "Name", "Platform", "Analytics", "Target", "SSF", "Audience Manager", "Advertising"):
+        assert column in output.getvalue()
+    if "web-1" in expected_ids:
+        assert "Web collection" in output.getvalue()
+        assert "False" in output.getvalue()
+    assert "Datastreams exported to dev_datastreams.json" in output.getvalue()
+    assert "(!) Error" not in output.getvalue()
+    assert records[0]["data"]["title"] == "Web collection"
+    assert "title" not in records[0]
+
+
+def test_datastreams_display_audience_manager_and_advertising_flags(
+    shell, datastream_service, tmp_path,
+):
+    instance, _, output = shell
+    records = [
+        {
+            "id": "enabled", "title": "Enabled",
+            "settings": {
+                "com_adobe_audiencemanager": {"enabled": True},
+                "com_adobe_advertising": {"enabled": True},
+            },
+        },
+        {
+            "id": "disabled", "title": "Disabled",
+            "settings": {
+                "com_adobe_audiencemanager": {"enabled": False},
+                "com_adobe_advertising": {"enabled": False},
+            },
+        },
+        {
+            "id": "mixed", "title": "Mixed",
+            "settings": {
+                "com_adobe_audiencemanager": {"enabled": False},
+                "com_adobe_advertising": {"enabled": True},
+            },
+        },
+        {"id": "missing", "title": "Missing", "settings": {}},
+    ]
+    datastream_service.getDatastreams.return_value = records
+
+    instance.onecmd("get_datastreams")
+
+    text = output.getvalue()
+    assert "Audience Manager" in text
+    assert "Advertising" in text
+    for record, flags in zip(records, [
+        ["True", "True"], ["False", "False"], ["False", "True"], ["False", "False"],
+    ]):
+        line = next(line for line in text.splitlines() if record["id"] in line)
+        assert line.replace("\u2502", " ").split() == [
+            record["id"], record["title"], "False", "False", "False", "False", *flags,
+        ]
+    assert json.loads((tmp_path / "dev_datastreams.json").read_text(encoding="utf-8")) == records
+    assert "(!) Error" not in text
+
+
+def test_datastreams_display_and_export_paginated_api_response(
+    shell, monkeypatch, datastream_response, tmp_path,
+):
+    instance, _, output = shell
+    api = object.__new__(cli.edge.Edge)
+    api.headers = {"x-api-key": "example-client", "x-sandbox-name": "dev"}
+    api.connector = Mock()
+    api.connector.getData.side_effect = [
+        deepcopy(datastream_response),
+        {"_embedded": {"records": []}},
+    ]
+    monkeypatch.setattr(cli.edge, "Edge", Mock(return_value=api))
+    expected = [
+        {**deepcopy(record["data"]), "id": record["_system"]["id"]}
+        for record in datastream_response["_embedded"]["records"]
+    ]
+
+    instance.onecmd("get_datastreams")
+
+    assert json.loads((tmp_path / "dev_datastreams.json").read_text(encoding="utf-8")) == expected
+    text = output.getvalue()
+    for definition, flags in zip(expected, [
+        ["False", "False", "False", "False", "True", "True"],
+        ["True", "True", "True", "False", "False", "False"],
+        ["True", "True", "True", "True", "False", "False"],
+        ["False", "False", "False", "False", "False", "False"],
+    ]):
+        line = next(line for line in text.splitlines() if definition["id"] in line)
+        assert line.replace("\u2502", " ").split() == [
+            definition["id"], *definition["title"].split(), *flags,
+        ]
+    assert "Datastreams exported to dev_datastreams.json" in text
+    assert "(!) Error" not in text
+    assert api.connector.getData.call_count == 2
+
+
+@pytest.mark.parametrize("records,arguments", [
+    ([], ""),
+    ([{"id": "web-1", "title": "Web collection"}], "--filter absent"),
+])
+def test_datastreams_empty_results_export_empty_json_list(
+    shell, datastream_service, tmp_path, records, arguments,
+):
+    instance, service, output = shell
+    datastream_service.getDatastreams.return_value = records
+
+    instance.onecmd(f"get_datastreams {arguments}")
+
+    exported = json.loads((tmp_path / "dev_datastreams.json").read_text(encoding="utf-8"))
+    assert exported == []
+    assert "No datastreams found" in output.getvalue()
+    assert "(!) Error" not in output.getvalue()
+
+
+def test_datastream_definition_is_displayed_and_automatically_exported(
+    shell, datastream_service, tmp_path,
+):
+    instance, service, output = shell
+    definition = {
+        "title": "Web collection", "enabled": False,
+        "description": "Caf\u00e9 events", "settings": {"custom": {"keep": [1, 2]}},
+    }
+    datastream_service.getDatastream.return_value = definition
+
+    instance.onecmd("get_datastream web-1")
+
+    cli.edge.Edge.assert_called_once_with(config=instance.config)
+    datastream_service.getDatastream.assert_called_once_with(datastreamId="web-1")
+    datastream_service.getDatastreams.assert_not_called()
+    assert json.loads((tmp_path / "datastream_web-1.json").read_text(encoding="utf-8")) == definition
+    assert "Web collection" in output.getvalue()
+    assert "Datastream definition exported to datastream_web-1.json" in output.getvalue()
+    assert "(!) Error" not in output.getvalue()
+
+
+def test_datastream_definition_from_api_detail_response_is_displayed_and_exported(
+    shell, monkeypatch, datastream_detail_response, tmp_path,
+):
+    instance, _, output = shell
+    api = object.__new__(cli.edge.Edge)
+    api.headers = {"x-api-key": "example-client", "x-sandbox-name": "dev"}
+    api.connector = Mock()
+    api.connector.getData.return_value = deepcopy(datastream_detail_response)
+    monkeypatch.setattr(cli.edge, "Edge", Mock(return_value=api))
+    datastream_id = datastream_detail_response["_system"]["id"]
+    expected = {**deepcopy(datastream_detail_response["data"]), "id": datastream_id}
+    filename = f"datastream_{datastream_id}.json"
+
+    instance.onecmd(f"get_datastream {datastream_id}")
+
+    assert json.loads((tmp_path / filename).read_text(encoding="utf-8")) == expected
+    text = output.getvalue()
+    assert expected["title"] in text
+    assert "com_adobe_audiencemanager" in text
+    assert "com_adobe_advertising" in text
+    assert f"Datastream definition exported to {filename}" in text
+    assert "(!) Error" not in text
+    api.connector.getData.assert_called_once()
+    api.connector.putData.assert_not_called()
+
+
+@pytest.mark.parametrize("command,method,response", [
+    ("get_datastreams", "getDatastreams", {"errorMessage": "Permission denied"}),
+    ("get_datastreams", "getDatastreams", [{"error": "Permission denied"}]),
+    ("get_datastreams", "getDatastreams", [{"id": "invalid", "data": None}]),
+    ("get_datastream web-1", "getDatastream", {"errorMessage": "Permission denied"}),
+    ("get_datastream web-1", "getDatastream", {"title": "Invalid", "settings": None}),
+])
+def test_datastream_commands_reject_error_and_malformed_responses_without_export(
+    shell, datastream_service, tmp_path, command, method, response,
+):
+    instance, service, output = shell
+    getattr(datastream_service, method).return_value = response
+
+    instance.onecmd(command)
+
+    assert "(!) Error" in output.getvalue()
+    if "Permission denied" in str(response):
+        assert "Permission denied" in output.getvalue()
+    assert "exported" not in output.getvalue()
+    assert not list(tmp_path.iterdir())
+
+
+@pytest.mark.parametrize("command,method", [
+    ("get_datastreams", "getDatastreams"),
+    ("get_datastream web-1", "getDatastream"),
+])
+def test_datastream_commands_report_api_exceptions_without_export(
+    shell, datastream_service, tmp_path, command, method,
+):
+    instance, service, output = shell
+    getattr(datastream_service, method).side_effect = RuntimeError("Permission denied")
+
+    instance.onecmd(command)
+
+    assert "(!) Error: Permission denied" in output.getvalue()
+    assert "exported" not in output.getvalue()
+    assert not list(tmp_path.iterdir())
+
+
+@pytest.mark.parametrize("command", [
+    "get_datastream", "get_datastreams --unknown", 'get_datastream ""',
+])
+def test_datastream_commands_reject_invalid_arguments_before_requests(
+    shell, datastream_service, capsys, command,
+):
+    instance, service, output = shell
+
+    instance.onecmd(command)
+
+    assert "error:" in capsys.readouterr().err
+    cli.edge.Edge.assert_not_called()
+
+
+def test_datastream_commands_have_grouped_and_detailed_help(
+    shell, datastream_service, capsys,
+):
+    instance, service, output = shell
+    assert set(DATASTREAM_COMMANDS) <= set(instance.get_grouped_commands()["Edge"])
+    for command in DATASTREAM_COMMANDS:
+        instance.stdout = StringIO()
+        instance.onecmd(f"help {command}")
+        assert "Usage:" in instance.stdout.getvalue()
+        assert "export" in instance.stdout.getvalue().lower()
+        instance.onecmd(f"{command} -h")
+        assert f"usage: {command}" in capsys.readouterr().out
+    cli.edge.Edge.assert_not_called()
 
 
 @pytest.mark.parametrize("option", ["", "-s", "--save"])
