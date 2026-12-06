@@ -73,7 +73,7 @@ The `edge` module contains an `Edge` class that can be instantiated with or with
 However, there are other attributes that you need to specify or can specifiy to use the Edge capability.
 
 The parameters available for instantiation of the class:
-* dataStreamId : REQUIRED : The datastream ID that to be used for collecting data
+* dataStreamId : OPTIONAL : The datastream ID that to be used for collecting data
 * server : OPTIONAL : If you use a CNAME to send data, you can pass that CNAME server here. Default is `server.adobedc.net`
 * config : OPTIONAL : If you need / want to authenticate the call to the Edge network
 * version : OPTIONAL : By default the version `2` is used for Edge Server Side data collection. However, you can set the version to `1` to use client side data collection.
