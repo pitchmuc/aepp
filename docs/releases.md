@@ -2,6 +2,14 @@
 
 This page list all of the changes that came during the different release of the aepp module.
 
+## version 0.6.3
+* Add Edge datastream retrieval, creation, updates and deletion, plus six service-specific setters that preserve unspecified settings.[Edge reference](./edge.md#the-edge-methods)
+* Extend `KnowledgeGraph.buildGraph` with Edge datastream nodes, service enablement flags and configured event-dataset/ingestion-flow relationships. Update the ontology and Mermaid diagram, documenting literal values and AEP-enabled conditions. [Datastream graph reference](./knowledge-graph.md#datastream-metadata)
+* Add CLI `get_datastreams` and `get_datastream` with service-enabled flags and automatic JSON exports. [CLI reference](./cli.md#edge-methods)
+* Add `Catalog.getFailedBatches` for failed-batch summaries. Preserve batch IDs in `getBatches` list output and support all output formats during pagination. [Catalog reference](./catalog.md#getbatches)
+* Add CLI `get_batches` and `get_batches_errors` with dataset filtering, grouped help and JSON exports. Batch-error exports retain the first 10 summaries. [Batch commands](./cli.md#get_batches)
+* Add mocked datastream and batch regression tests using anonymized API response fixtures.
+
 ## version 0.6.2
 * Add 29 Python `AJO` Decisioning operations for decision items, item collections, selection strategies, eligibility rules, ranking formulas and Experience Decisioning placements.[AJO reference](./ajo.md#decisioning)
 * Add `DestinationInstanceService.createAdhocAudienceExport` for batch and streaming audience exports. [Destination Instance Service reference](./destinationinstanceservice.md#destination-instance-service-methods)
