@@ -52,15 +52,15 @@ These mocked tests do not validate live Schema Registry permissions or whether A
 
 ### Offline flow-command regression tests
 
-[`test_cli_commands.py`](../tests/test_cli_commands.py) covers flow-command login requirements, grouped and detailed help, additive/default/invalid lookback windows, case-insensitive name filters across flow types (including matches beyond 100 results), run-ID exports, empty results, advanced CSV counts and retrieval failures without misleading exports. [`flowservice_test.py`](../tests/flowservice_test.py) covers malformed/error collection responses on initial and subsequent pages, valid empty lists and pagination whose final page omits links.
+[`test_cli_commands.py`](../tests/test_cli_commands.py) covers flow-command login requirements, grouped and detailed help, additive/default/invalid lookback windows, case-insensitive name filters across flow types (including matches beyond 100 results), run-ID exports, empty results, advanced CSV counts and retrieval failures without misleading exports. It also covers landing-zone JSON listings, default and destination-zone argument forwarding, quoted Windows paths, upload responses containing datetimes, required arguments and transfer errors without success messages. [`flowservice_test.py`](../tests/flowservice_test.py) covers malformed/error collection responses on initial and subsequent pages, valid empty lists and pagination whose final page omits links, plus directory-marker filtering, empty directories, streamed downloads that preserve destinations on failure, upload response forwarding and resource cleanup.
 
 Run the flow-focused cases without Adobe credentials or live API calls:
 
 ```powershell
-python -m pytest tests\test_cli_commands.py tests\flowservice_test.py -k "flow and not fieldgroup"
+python -m pytest tests\test_cli_commands.py tests\flowservice_test.py -k "(flow or landing_zone) and not fieldgroup"
 ```
 
-These mocked tests do not validate live Flow Service permissions or service-side status/time filtering.
+These mocked tests do not validate live Flow Service permissions, service-side status/time filtering, Azure credentials or actual Blob Storage transfers.
 
 ### Offline 0.6.2 regression tests
 

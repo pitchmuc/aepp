@@ -9,4 +9,5 @@ rich
 matplotlib
 rdflib
 networkx
-pyvis
+pygraphviz
+azure-storage-blob

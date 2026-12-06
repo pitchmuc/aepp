@@ -2529,6 +2529,88 @@ class ServiceShell(cmd.Cmd):
             return
 
     @login_required
+    def do_get_landing_zone_tree(self,args:Any) -> None:
+        """Display an Azure Data Landing Zone folder tree as JSON.
+        Usage: get_landing_zone_tree [-t TYPE]
+        TYPE is user_drop_zone (default) or dlz_destination.
+        """
+        parser = argparse.ArgumentParser(prog='get_landing_zone_tree', add_help=True)
+        parser.add_argument("-t","--type", help="Data Landing Zone type (default: user_drop_zone)",
+                            default="user_drop_zone", choices=["user_drop_zone", "dlz_destination"])
+        try:
+            args = parser.parse_args(shlex.split(args))
+            flw = flowservice.FlowService(config=self.config)
+            tree = flw.getLandingZoneTree(dlz_type=args.type)
+            console.print_json(data=tree)
+        except Exception as e:
+            console.print(f"(!) Error: {str(e)}", style="red")
+        except SystemExit:
+            return
+
+    @login_required
+    def do_get_landing_zone_folder_infos(self,args:Any) -> None:
+        """Display file details for an Azure Data Landing Zone folder as JSON.
+        Usage: get_landing_zone_folder_infos [folder_path] [-t TYPE]
+        TYPE is "user_drop_zone" (default) or "dlz_destination".
+        """
+        parser = argparse.ArgumentParser(prog='get_landing_zone_folder_infos', add_help=True)
+        parser.add_argument("folder_path", nargs='?', help="Folder path; omit to list root files", default="")
+        parser.add_argument("-t","--type", help="Data Landing Zone type (default: user_drop_zone)",
+                            default="user_drop_zone", choices=["user_drop_zone", "dlz_destination"])
+        try:
+            args = parser.parse_args(shlex.split(args))
+            flw = flowservice.FlowService(config=self.config)
+            files = flw.getLandingZoneFolderInfos(dlz_type=args.type, folder_path=args.folder_path)
+            console.print_json(data=files)
+        except Exception as e:
+            console.print(f"(!) Error: {str(e)}", style="red")
+        except SystemExit:
+            return
+
+    @login_required
+    def do_download_landing_zone_file(self,args:Any) -> None:
+        """
+        Download an Azure Data Landing Zone file to disk.
+        Usage: download_landing_zone_file file_path [-t TYPE] [-dp DESTINATION_PATH]
+        TYPE is user_drop_zone (default) or dlz_destination. The destination
+        """
+        parser = argparse.ArgumentParser(prog='download_landing_zone_file', add_help=True)
+        parser.add_argument("file_path", help="Blob path of the file to download")
+        parser.add_argument("-t","--type", help="Data Landing Zone type (default: user_drop_zone)",
+                            default="user_drop_zone", choices=["user_drop_zone", "dlz_destination"])
+        parser.add_argument("-dp","--destination_path", help="Local path including filename; directory must exist", default=None)
+        try:
+            args = parser.parse_args(shlex.split(args))
+            flw = flowservice.FlowService(config=self.config)
+            flw.downloadLandingZoneFile(dlz_type=args.type, file_path=args.file_path, destination_path=args.destination_path)
+            destination = args.destination_path if args.destination_path is not None else args.file_path.split("/")[-1]
+            console.print(f"File downloaded to {destination}", style="green")
+        except Exception as e:
+            console.print(f"(!) Error: {str(e)}", style="red")
+        except SystemExit:
+            return
+
+    @login_required
+    def do_upload_file_to_landing_zone(self,args:Any) -> None:
+        """Upload a local file to the user_drop_zone Azure Data Landing Zone.
+        Usage: upload_file_to_landing_zone file_path blob_file_path
+        Existing blobs at the destination are overwritten without confirmation.
+        """
+        parser = argparse.ArgumentParser(prog='upload_file_to_landing_zone', add_help=True)
+        parser.add_argument("file_path", help="Local path of the file to upload")
+        parser.add_argument("blob_file_path", help="Destination blob path including filename; existing blobs are overwritten")
+        try:
+            args = parser.parse_args(shlex.split(args))
+            flw = flowservice.FlowService(config=self.config)
+            response = flw.uploadFileToLandingZone(file_path=args.file_path, blob_file_path=args.blob_file_path)
+            console.print(f"File uploaded to {args.blob_file_path}", style="green")
+            console.print(response)
+        except Exception as e:
+            console.print(f"(!) Error: {str(e)}", style="red")
+        except SystemExit:
+            return
+
+    @login_required
     def do_delete_dataset(self, args:Any) -> None:
         """Delete a dataset from the current sandbox. This is a destructive, irreversible operation - use with caution."""
         parser = argparse.ArgumentParser(prog='delete_dataset', add_help=True)
@@ -3849,7 +3931,11 @@ class ServiceShell(cmd.Cmd):
                   "activate_audiences",
                   "activate_datasets",
                   "create_dataset_http_source",
-                  "get_DLZ_credential"],
+                  "get_DLZ_credential",
+                  "get_landing_zone_tree",
+                  "get_landing_zone_folder_infos",
+                  "download_landing_zone_file",
+                  "upload_file_to_landing_zone"],
         "Deletion": ["delete_dataset",
                      "delete_schema",
                      "delete_dataflow",

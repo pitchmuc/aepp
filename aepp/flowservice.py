@@ -8,6 +8,8 @@
 #  OF ANY KIND, either express or implied. See the License for the specific language
 #  governing permissions and limitations under the License.
 
+from importlib.metadata import files
+
 import aepp
 from aepp import connector
 from copy import deepcopy
@@ -19,6 +21,9 @@ from typing import Union
 from aepp.configs import ConnectObject
 from datetime import datetime
 import random
+from azure.storage.blob import ContainerClient, BlobProperties
+from pathlib import Path
+from tempfile import NamedTemporaryFile
 
 @dataclass
 class _Data:
@@ -1848,6 +1853,148 @@ class FlowService:
             params['object'] = file
         res = self.connector.getData(self.endpoint + path,params=params)
         return res
+
+    def __get_folder_tree_with_counts__(self, container_client) -> dict:
+        """
+        Build a folder tree with file counts for leaf folders, including empty directories.
+        Arguments:
+            container_client : REQUIRED : The Azure container client to list blobs from.
+        Returns:
+            dict: A nested dictionary representing the folder structure with file counts.
+        """
+        tree = {}
+        file_counts = {}
+        # 1. Build the structure and count direct files per folder
+        for blob in container_client.list_blobs(include=["metadata"]):
+            is_folder = blob.metadata is not None and blob.metadata.get("hdi_isfolder") == "true"
+            parts = blob.name.rstrip("/").split("/") if is_folder else blob.name.split("/")[:-1]
+            if not parts:
+                continue  # Skip files located at the root of the container
+            current_level = tree
+            path_so_far = ""
+            for part in parts:
+                path_so_far = f"{path_so_far}/{part}" if path_so_far else part
+                if path_so_far not in current_level:
+                    current_level[path_so_far] = {}
+                current_level = current_level[path_so_far]
+            if not is_folder:
+                file_counts[path_so_far] = file_counts.get(path_so_far, 0) + 1
+        # 2. Replace empty leaf dictionaries with their file count
+        def format_leaves(node):
+            for folder_path, children in node.items():
+                count = file_counts.get(folder_path, 0)
+                if not children:
+                    # Leaf folder: replace {} with the integer count
+                    node[folder_path] = count
+                else:
+                    # Parent folder: recurse into subfolders
+                    format_leaves(children)
+            return node
+        return format_leaves(tree)
+
+    def getLandingZoneTree(self,dlz_type: str = "user_drop_zone")->dict:
+        """
+        Return the Data Landing Zone folder tree with file counts at leaf folders.
+        Empty directories have a count of zero; files at the container root are excluded.
+        Arguments:
+            dlz_type : OPTIONAL : The type of the Data Landing Zone. Default is "user_drop_zone".
+        Returns:
+            dict: A nested dictionary representing the folder structure with file counts.
+        """
+        connection = self.getLandingZoneCredential(dlz_type=dlz_type)
+        sas_uri = connection['SASUri']
+        container_client = ContainerClient.from_container_url(sas_uri)
+        data = self.__get_folder_tree_with_counts__(container_client)
+        return data
+
+    def __extract_files_details__(self, container_client, folder_path) -> list:
+        """
+        Extract details of files within a specified folder in the container.
+        Arguments:
+            container_client : REQUIRED : The Azure container client to list blobs from.
+            folder_path : REQUIRED : The path of the folder to extract file details from.
+        Returns:
+            list: A list of dictionaries containing file details.
+        """
+        prefix = f"{folder_path.rstrip('/')}/" if folder_path else ""
+        files = []
+        for item in container_client.walk_blobs(name_starts_with=prefix, delimiter="/", include=["metadata"]):
+            if isinstance(item, BlobProperties):
+                # Skip ADLS Gen2 empty directory markers if present
+                if item.metadata and item.metadata.get("hdi_isfolder") == "true":
+                    continue
+                files.append({
+                    "path": item.name,
+                    "name": item.name.split("/")[-1],
+                    "size_bytes": item.size,
+                    "size_mb": round(item.size / (1024 * 1024), 4),
+                    "last_modified": item.last_modified.isoformat() if item.last_modified else None
+                })
+        return files
+
+    def getLandingZoneFolderInfos(self, dlz_type: str = "user_drop_zone", folder_path: str = "")->list:
+        """
+        Extract file information from a specific folder in the Data Landing Zone, excluding directory markers.
+        Arguments:
+            dlz_type : REQUIRED : The type of Data Landing Zone (default is "user_drop_zone").
+            folder_path : REQUIRED : The path of the folder to extract file information from.
+        Returns:
+            list: A list of dictionaries containing the files information.
+                information provided: path, name, size_bytes, size_mb, last_modified
+        """
+        connection = self.getLandingZoneCredential(dlz_type=dlz_type)
+        sas_uri = connection['SASUri']
+        container_client = ContainerClient.from_container_url(sas_uri)
+        files = self.__extract_files_details__(container_client, folder_path)
+        return files
+
+    def downloadLandingZoneFile(self, dlz_type: str = "user_drop_zone", file_path: str = "",destination_path:str|None=None)->None:
+        """
+        Stream a Data Landing Zone file to disk, replacing the destination only after a complete download.
+        Download errors propagate, leave an existing destination unchanged, and remove the temporary file.
+        Arguments:
+            dlz_type : OPTIONAL : The type of Data Landing Zone (default is "user_drop_zone").
+            file_path : REQUIRED : The path of the file in the Data Landing Zone to retrieve information from.
+            destination_path : OPTIONAL : The local path to download the file to. If not provided, the file will be downloaded to the current folder using the same name.
+                            If provided, the path and the filename should be provided such as: "./myfolder/myfile.txt".
+        Returns:
+            None: The file will be downloaded to the specified destination path or the current folder if no destination is provided.
+        """
+        connection = self.getLandingZoneCredential(dlz_type=dlz_type)
+        sas_uri = connection['SASUri']
+        container_client = ContainerClient.from_container_url(sas_uri)
+        blob_client = container_client.get_blob_client(file_path)
+        if destination_path is not None:
+            filename = Path(destination_path)
+        else:
+            filename = Path(file_path.split("/")[-1])
+        temporary_file = NamedTemporaryFile(mode="wb", dir=filename.parent, delete=False)
+        temporary_path = Path(temporary_file.name)
+        try:
+            with temporary_file as file:
+                download_stream = blob_client.download_blob()
+                download_stream.readinto(file)
+            temporary_path.replace(filename)
+        finally:
+            temporary_path.unlink(missing_ok=True)
+
+    def uploadFileToLandingZone(self, file_path:str = "", blob_file_path:str = "")->dict:
+        """
+        Upload a file to the Data Landing Zone. It can only be done for the "user_drop_zone" type.
+        An existing blob at blob_file_path is overwritten.
+        The Azure client and local file are closed after success or failure; errors propagate.
+        Arguments:
+            file_path : REQUIRED : The local path of the file to upload.
+            blob_file_path : REQUIRED : The path in the Data Landing Zone to upload the file to.
+        Returns:
+            The Azure SDK upload response dictionary, including etag and last_modified.
+        """
+        connection = self.getLandingZoneCredential(dlz_type="user_drop_zone")
+        sas_uri = connection['SASUri']
+        with ContainerClient.from_container_url(sas_uri) as container_client:
+            blob_client = container_client.get_blob_client(blob_file_path)
+            with open(file_path, "rb") as data:
+                return blob_client.upload_blob(data=data, overwrite=True)
 
     def postFlowAction(self,flowId:str,action:str)->dict:
         """
