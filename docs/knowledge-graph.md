@@ -1,8 +1,8 @@
 # Knowledge Graph aepp
 
-The `knowledgegraph` module builds an [RDF](https://www.w3.org/RDF/) knowledge graph of the artefacts living in a single AEP sandbox (classes, schemas, field groups, data types, datasets, identities, ingestion flows, merge policies, audiences) and the relationships between them (implements, contains, linked identity, relationship/lookup, used in audience, ...).
+The `knowledgegraph` module builds an [RDF](https://www.w3.org/RDF/) knowledge graph of the artefacts living in a single AEP sandbox (classes, schemas, field groups, data types, datasets, identities, ingestion flows, merge policies, audiences, datastreams) and the relationships between them (implements, contains, linked identity, relationship/lookup, used in audience, datastream-to-dataset/flow links, ...).
 
-It crawls the other `aepp` modules ([schema](./schema.md), [catalog](./catalog.md), [customerprofile](./customerprofile.md), [identity](./identity.md), [segmentation](./segmentation.md), [flowservice](./flowservice.md)) and turns the discovered artefacts into a set of RDF triples using [rdflib](https://rdflib.readthedocs.io/). The triple store can then be serialized to Turtle, or rendered as an interactive or static diagram.
+It crawls the other `aepp` modules ([schema](./schema.md), [catalog](./catalog.md), [customerprofile](./customerprofile.md), [identity](./identity.md), [segmentation](./segmentation.md), [flowservice](./flowservice.md), [edge](./edge.md)) and turns the discovered artefacts into a set of RDF triples using [rdflib](https://rdflib.readthedocs.io/). The triple store can then be serialized to Turtle, or rendered as an interactive or static diagram.
 
 **Dependencies**
 * `rdflib` : REQUIRED : installed as part of `aepp`, used to build and serialize the graph.
@@ -30,6 +30,7 @@ It crawls the other `aepp` modules ([schema](./schema.md), [catalog](./catalog.m
     - [Namespaces](#namespaces)
     - [Node types](#node-types)
     - [Predicates](#predicates)
+    - [Datastream metadata](#datastream-metadata)
     - [Mermaid Diagram](#mermaid-diagram)
   - [Knowledge Graph usage](#knowledge-graph-usage)
 
@@ -50,7 +51,7 @@ mySandbox = aepp.importConfigFile('myconfig.json',sandbox='mysandbox',connectIns
 myGraph = knowledgegraph.KnowledgeGraph(config=mySandbox)
 ```
 
-During instantiation, the class instantiates its own copy of the `Schema`, `Catalog`, `Profile`, `FlowService`, `Identity` and `Segmentation` classes (`schemaAPI`, `catalogAPI`, `customerProfileAPI`, `flowServiceAPI`, `identityAPI`, `segmentationAPI` attributes) so no additional instantiation is required before calling `buildGraph`.
+During instantiation, the class instantiates its own copy of the `Schema`, `Catalog`, `Profile`, `FlowService`, `Identity`, `Segmentation` and `Edge` classes (`schemaAPI`, `catalogAPI`, `customerProfileAPI`, `flowServiceAPI`, `identityAPI`, `segmentationAPI`, `edgeAPI` attributes) so no additional instantiation is required before calling `buildGraph`.
 
 ## Knowledge Graph attributes
 
@@ -59,11 +60,11 @@ Once instantiated, the `KnowledgeGraph` object exposes the following attributes:
 * sandbox : name of the sandbox being graphed.
 * config : the `ConnectObject` (or dict) used to connect to the sandbox.
 * triples : list kept for reference (the actual triples live inside the `rdflib.Graph` returned by `buildGraph`).
-* schemaAPI, catalogAPI, customerProfileAPI, flowServiceAPI, identityAPI, segmentationAPI : the underlying module instances used to crawl the sandbox.
+* schemaAPI, catalogAPI, customerProfileAPI, flowServiceAPI, identityAPI, segmentationAPI, edgeAPI : the underlying module instances used to crawl the sandbox.
 * tenant : tenant ID of the sandbox, as returned by `schemaAPI.getTenantId()`.
 * tenantNamespace : `rdflib.Namespace` built from the tenant ID.
 * tenantGlobal : `rdflib.Namespace("Adobe")`, used for OOTB (global) artefacts.
-* SANDBOX, SCHEMA, CATALOG, IDENTITY, PROFILE, FLOWS, AUDIENCES : the `rdflib.Namespace` instances used to mint node URIs for each artefact family. See [Namespaces](#namespaces).
+* SANDBOX, SCHEMA, CATALOG, IDENTITY, PROFILE, FLOWS, AUDIENCES, EDGES : the `rdflib.Namespace` instances used to mint node URIs for each artefact family. See [Namespaces](#namespaces).
 * global_graph : the last `rdflib.Graph` produced by `buildGraph()` (`None` until built or loaded).
 * schema_graph : the last `rdflib.Graph` produced by `buildSchemaRelationships()` (`None` until built or loaded).
 * ARTEFACT_TYPES : class attribute listing the artefact types the class knows how to crawl: `schema`, `class`, `fieldgroup`, `datatype`, `dataset`, `identity`, `audience`, `mergePolicy`.
@@ -72,7 +73,7 @@ Once instantiated, the `KnowledgeGraph` object exposes the following attributes:
 
 ### buildGraph
 
-Crawls the sandbox (classes, schemas, field groups, data types, datasets, Profile snapshots, ingestion flows, identities, merge policies, audiences) and returns the populated `rdflib.Graph`. The result is also cached on `self.global_graph`.\
+Crawls the sandbox (classes, schemas, field groups, data types, datasets, Profile snapshots, ingestion flows, identities, merge policies, audiences, datastreams) and returns the populated `rdflib.Graph`. The result is also cached on `self.global_graph`.\
 Arguments:
 * hasdata : OPTIONAL : if True, filters datasets to those with a data lake storage size greater than zero. This also applies to Profile snapshot datasets. Default `True`.
 * detail : OPTIONAL : if True, adds field-level schema information (observable field paths, `xdmType`, identity metadata, descriptions, ...), including observable paths from selected Profile snapshot schemas. Default `True`.
@@ -87,9 +88,11 @@ myGraph.buildGraph(enabled=True, detail=True)
 
 Dataset metadata includes Query Service table-name information. Selected Profile snapshot datasets also carry a snapshot marker and a link to their merge policy. These dataset-level triples are added even with `detail=False`; only the field-path enrichment requires `detail=True`. See [Dataset metadata and Profile snapshots](#dataset-metadata-and-profile-snapshots) for the predicates and selection rules.
 
+Datastreams are retrieved through `edgeAPI.getDatastreams()` and include service enablement flags and configured event-dataset/flow references. They are included even with `detail=False`. See [Datastream metadata](#datastream-metadata).
+
 ### buildSchemaRelationships
 
-A lighter version of `buildGraph` restricted to the XDM artefacts (class, schema, field group, data type). It skips datasets, identities, ingestion flows and audiences. The result is cached on `self.schema_graph`.\
+A lighter version of `buildGraph` restricted to the XDM artefacts (class, schema, field group, data type). It skips datasets, identities, ingestion flows, audiences and datastreams. The result is cached on `self.schema_graph`.\
 Arguments:
 * detail : OPTIONAL : if True, adds row-level field path information, same as `buildGraph`. Default False.
 
@@ -284,8 +287,11 @@ For a sandbox named `mysandbox` with tenant `mytenant`, the following namespaces
 | PROFILE | `https://sandbox/mysandbox/profile/` |
 | FLOWS | `https://sandbox/mysandbox/flows/` |
 | AUDIENCES | `https://sandbox/mysandbox/audiences/` |
+| EDGES | `https://sandbox/mysandbox/edges/` |
 
 XDM artefacts (classes, schemas, field groups, data types) keep their real `$id` as node URI, they are not re-namespaced under `SCHEMA` — the `SCHEMA` namespace is only used for structural nodes (e.g. `SCHEMA.contains`, field-path nodes when `detail=True`).
+
+The `EDGES` namespace is bound to the Turtle/SPARQL prefix `Edges`. Datastream node URIs are `EDGES[datastream_id]`, e.g. `https://sandbox/mysandbox/edges/my-datastream-id`.
 
 ### Node types
 
@@ -304,8 +310,11 @@ Nodes are typed with `rdf:type` (`RDF.type`) using the following values:
 | `Flows.DestinationFlow` | a destination flow |
 | `Audiences.audience` | an audience  |
 | `Profile.MergePolicy` | a merge policy |
+| `"Datastream"` (literal) | an Edge datastream |
 
 Identity namespace nodes (under `IDENTITY`) and audience nodes (under `AUDIENCES`) are not typed with `rdf:type`; they are recognized by the predicates that point to them (`IDENTITY.linked`, `AUDIENCES.contains`).
+
+Datastreams use `RDF.type` with `Literal("Datastream")`, not an `EDGES.Datastream` class URI. A SPARQL type match therefore uses `?datastream a "Datastream"`.
 
 ### Predicates
 
@@ -313,10 +322,10 @@ The most relevant predicates used across the graph:
 
 | Predicate | Usage |
 | -- | -- |
-| `RDF.type` | node type  (could be IdentityNamespace, class, schema, fieldgroup, datatype, path, DCAT.Dataset, Ingestion Flow, audience )|
+| `RDF.type` | node type  (could be IdentityNamespace, class, schema, fieldgroup, datatype, path, DCAT.Dataset, Ingestion Flow, audience, Datastream )|
 | `RDFS.label` | human-readable title of a node |
 | `DCTERMS.title` | dataset / merge policy title |
-| `SANDBOX.contains` | sandbox contains a top-level family (schema, catalog, flows, audiences, profile, identity) or a dataset/flow |
+| `SANDBOX.contains` | sandbox contains a top-level family (schema, catalog, flows, audiences, profile, identity, edges) or a dataset/flow |
 | `PROFILE.contains` | the Profile Node contains the `UPS`/`UIS` sub-containers, the `MERGE_POLICIES` sub-container, and any dataset enabled for Profile/Identity |
 | `XDM.contains` | The Schema Node contains classes and selected Profile snapshot schemas; a schema contains a field path (`detail=True`) |
 | `XDM.implements` | a schema implements a class and Field Groups, a dataset implements a schema |
@@ -335,6 +344,8 @@ The most relevant predicates used across the graph:
 | `CATALOG.hasData` | a field path has ingested data, including observable Profile snapshot fields (`detail=True`) |
 | `CATALOG.rows` | number of data lake rows in a dataset |
 | `CATALOG.tableName` | Query Service table-name metadata for a dataset |
+| `CATALOG.is_edge` | marks an event dataset referenced by an AEP-enabled datastream with the boolean literal `true` |
+| `CATALOG.edge_entity` | links an event dataset to its datastream URI |
 | `PROFILE.participates`| a dataset can participates in `UPS` or `UIS` |
 | `PROFILE.counts` | number of profiles in a dataset |
 | `PROFILE.linked` | a dataset is linked to the Profile Node if it has been enabled |
@@ -359,6 +370,32 @@ The most relevant predicates used across the graph:
 | `AUDIENCES.mergePolicy` | links an audience to the `Profile.MergePolicy` node used to evaluate it |
 | `AUDIENCES.usedIn` | a field path is used by an audience definition (`detail=True`) |
 | `AUDIENCES.behavior` | a field path is used by an audience definition (`detail=True`) and the behavior type, either `Profile-based`, `Event-based` or `Relationship-based` |
+| `EDGES.contains` | the Edges container contains datastream nodes |
+| `EDGES.description` | the datastream's description |
+| `EDGES.aepEnabled` | whether Adobe Experience Platform is enabled on the datastream (boolean) |
+| `EDGES.offer_decisionning` | whether Offer Decisioning is enabled (boolean; emitted only when AEP is enabled; spelling matches the implementation) |
+| `EDGES.edge_segmentation` | whether Edge Segmentation is enabled (boolean; emitted only when AEP is enabled) |
+| `EDGES.edge_destinations` | whether Edge Destinations are enabled (boolean; emitted only when AEP is enabled) |
+| `EDGES.dataset_id` | a configured event dataset ID as a literal, not a dataset URI |
+| `EDGES.catalog_entity` | links a datastream to a configured event dataset URI, `CATALOG[dataset_id]` |
+| `EDGES.primary_dataset` | the configured event dataset's primary flag (boolean literal attached to the datastream) |
+| `EDGES.flowId` | the configured event dataset's flow URI, `FLOWS[flow_id]`, stored as a literal, not an RDF link |
+| `EDGES.edge_entity` | links a configured ingestion flow URI to its datastream URI |
+| `EDGES.targetEnabled` | whether Adobe Target is enabled (boolean) |
+| `EDGES.analyticsEnabled` | whether Adobe Analytics is enabled (boolean) |
+| `EDGES.userAgent` | whether user-agent collection is enabled (boolean) |
+| `EDGES.advertisingEnabled` | whether Adobe Advertising is enabled (boolean) |
+| `EDGES.audienceEnabled` | whether Adobe Audience Manager is enabled (boolean) |
+
+### Datastream metadata
+
+Datastream discovery is independent of the `hasdata`, `enabled` and `detail` filters. Those filters still control dataset/schema enrichment, so a datastream can reference dataset or flow nodes without their usual type, label or other metadata if they were excluded from that enrichment.
+
+When `EDGES.aepEnabled` is `true`, the graph adds the AEP-specific feature flags and iterates `settings.com_adobe_experience_platform.datasets.event` to add dataset IDs, dataset links, primary flags and flow references. Profile dataset settings are not included. The other service flags are emitted for every datastream, including when AEP is disabled.
+
+Use `CATALOG.catalog_entity` to navigate from a datastream to a dataset, `CATALOG.edge_entity` for the reverse link, and `EDGES.edge_entity` to navigate from a flow to a datastream. A datastream's schema can be reached through the dataset's `XDM.implements` link when that dataset's schema metadata is present.
+
+`EDGES.dataset_id`, `EDGES.flowId` and `EDGES.primary_dataset` are literal values on the datastream node. For multiple event datasets, these values do not encode which primary flag or flow belongs to which dataset.
 
 ### Mermaid Diagram 
 
@@ -372,6 +409,7 @@ graph TD
     Sandbox --> Audiences
     Sandbox --> Profile
     Sandbox --> Identity
+    Sandbox -->|contains| Edges["Edges (Datastreams)"]
     Identity -->|contains| Namespace
     Profile --> |contains| UPS
     Profile --> |contains| UIS
@@ -408,6 +446,8 @@ graph TD
     SnapshotDataset -->|mergePolicyId| MergePolicyId
     Dataset -->|linked| UIS
     Dataset -->|linked| UPS
+    Dataset -->|is_edge| True
+    Dataset -->|CATALOG.edge_entity| Datastream
     Flows --> |contains| SourceFlows
     Flows --> |contains| DestinationFlows
     SourceFlows -->|contains| FlowId
@@ -419,6 +459,7 @@ graph TD
     FlowId -->|sharedAttributes | Path
     FlowId -->|mandatoryAttributes | Path
     FlowId -->|primaryAttributes | Path
+    FlowId -->|EDGES.edge_entity| Datastream
     Audiences --> |contains | AudienceId
     Audiences -->|contains| Path
     AudienceId --> |evaluation| Batch
@@ -426,8 +467,23 @@ graph TD
     AudienceId --> |evaluation| Edge
     AudienceId --> |mergePolicy| MergePolicyId
     AudienceId --> |usedIn| FlowId
+    Edges -->|contains| Datastream
+    Datastream -->|aepEnabled| BooleanValue["true / false (boolean literals)"]
+    Datastream -->|offer_decisionning| BooleanValue
+    Datastream -->|edge_segmentation| BooleanValue
+    Datastream -->|edge_destinations| BooleanValue
+    Datastream -->|targetEnabled| BooleanValue
+    Datastream -->|analyticsEnabled| BooleanValue
+    Datastream -->|userAgent| BooleanValue
+    Datastream -->|advertisingEnabled| BooleanValue
+    Datastream -->|audienceEnabled| BooleanValue
+    Datastream -->|dataset_id| DatasetId["Event dataset ID (literal)"]
+    Datastream -->|flowId| FlowURI["Flow URI (literal)"]
     
 ```
+
+Datastream feature flags and dataset/flow relationships that require AEP are present only when `aepEnabled` is `true`. Literal values in the diagram are attributes, not links to dataset or flow nodes.
+
 ## Knowledge Graph usage
 
 The knowledge graph can be used in an AI/LLM context to provide additional context and information about the data model, relationships, and structure of the AEP sandbox. This can help the AI model understand the data better and generate more accurate responses.

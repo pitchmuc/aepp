@@ -10,7 +10,7 @@
 
 # Internal Library
 import aepp
-from aepp import schema, catalog, customerprofile, identity, segmentation, flowservice
+from aepp import schema, catalog, customerprofile, identity, segmentation, flowservice, edge
 from aepp.schemamanager import SchemaManager
 from copy import deepcopy
 from typing import Union
@@ -92,6 +92,7 @@ class KnowledgeGraph:
         self.flowServiceAPI = flowservice.FlowService(config=self.config, loggingObject=self.loggingObject)
         self.identityAPI = identity.Identity(config=self.config, loggingObject=self.loggingObject)
         self.segmentationAPI = segmentation.Segmentation(config=self.config, loggingObject=self.loggingObject)
+        self.edgeAPI = edge.Edge(config=self.config)
         self.tenant = self.schemaAPI.getTenantId()
         self.tenantNamespace = Namespace(self.tenant)
         self.tenantGlobal = Namespace("Adobe")
@@ -102,6 +103,7 @@ class KnowledgeGraph:
         self.PROFILE = Namespace(f"https://sandbox/{self.sandbox}/profile/")
         self.FLOWS = Namespace(f"https://sandbox/{self.sandbox}/flows/")
         self.AUDIENCES = Namespace(f"https://sandbox/{self.sandbox}/audiences/")
+        self.EDGES = Namespace(f"https://sandbox/{self.sandbox}/edges/")
         self.__namespace_preview__ = self.customerProfileAPI.getPreviewNamespace()
         self.__dataset_preview__ = self.customerProfileAPI.getPreviewDataSet()
         self.global_graph = None
@@ -182,10 +184,12 @@ class KnowledgeGraph:
             graph.bind("Profile", self.PROFILE)
             graph.bind("Flows", FLOWS_NODE)
             graph.bind("Audience", AUDIENCES_NODE)
+            graph.bind("Edges", self.EDGES)
         graph.add((SANDBOX_NODE, self.SANDBOX.contains, SCHEMA_NODE))
         graph.add((SANDBOX_NODE, self.SANDBOX.contains, FLOWS_NODE))
         graph.add((SANDBOX_NODE, self.SANDBOX.contains, CATALOG_NODE))
         graph.add((SANDBOX_NODE, self.SANDBOX.contains, AUDIENCES_NODE))
+        graph.add((SANDBOX_NODE, self.SANDBOX.contains, self.EDGES))
         graph.add((SANDBOX_NODE, self.SANDBOX.contains, PROFILE_NODE))
         graph.add((PROFILE_NODE, self.PROFILE.contains, self.PROFILE.UPS))
         graph.add((PROFILE_NODE, self.PROFILE.contains, self.PROFILE.UIS))
@@ -401,6 +405,32 @@ class KnowledgeGraph:
                     for audienceId in destination.audiences:
                         graph.add((self.FLOWS[destination.id], self.FLOWS.audiences, self.AUDIENCES[audienceId]))
                         graph.add((self.AUDIENCES[audienceId], self.FLOWS.usedIn, self.FLOWS[destination.id]))
+            datastreams = self.edgeAPI.getDatastreams()
+            for datastream in datastreams:
+                graph.add((self.EDGES, self.EDGES.contains, self.EDGES[datastream['id']]))
+                graph.add((self.EDGES[datastream['id']], RDF.type, Literal('Datastream')))
+                graph.add((self.EDGES[datastream['id']], RDFS.label, Literal(datastream['title'])))
+                graph.add((self.EDGES[datastream['id']], self.EDGES.description, Literal(datastream['description'])))
+                aep_enabled = datastream['settings'].get('com_adobe_experience_platform',{}).get('enabled',False)
+                graph.add((self.EDGES[datastream['id']], self.EDGES.aepEnabled, Literal(aep_enabled)))
+                if aep_enabled:
+                    graph.add((self.EDGES[datastream['id']], self.EDGES.offer_decisionning, Literal(datastream['settings'].get('com_adobe_experience_platform_ode', {}).get('enabled', False),datatype=XSD.boolean)))
+                    graph.add((self.EDGES[datastream['id']], self.EDGES.edge_segmentation, Literal(datastream['settings'].get('com_adobe_experience_platform_edge_segmentation', {}).get('enabled', False),datatype=XSD.boolean)))
+                    graph.add((self.EDGES[datastream['id']], self.EDGES.edge_destinations, Literal(datastream['settings'].get('com_adobe_experience_platform_edge_destinations', {}).get('enabled', False),datatype=XSD.boolean)))
+                    for dataset in datastream['settings'].get('com_adobe_experience_platform',{}).get('datasets',{}).get('event',[]):
+                        dsId = dataset.get('datasetId')
+                        graph.add((self.EDGES[datastream['id']], self.EDGES.dataset_id, Literal(dsId)))
+                        graph.add((self.CATALOG[dsId], self.CATALOG.is_edge, Literal(True,datatype=XSD.boolean)))
+                        graph.add((self.CATALOG[dsId], self.CATALOG.edge_entity, self.EDGES[datastream['id']]))
+                        graph.add((self.EDGES[datastream['id']], self.EDGES.catalog_entity, self.CATALOG[dsId]))
+                        graph.add((self.EDGES[datastream['id']], self.EDGES.primary_dataset, Literal(dataset.get('primary', False),datatype=XSD.boolean)))
+                        graph.add((self.EDGES[datastream['id']], self.EDGES.flowId, Literal(self.FLOWS[dataset['flowId']])))
+                        graph.add((self.FLOWS[dataset['flowId']], self.EDGES.edge_entity, self.EDGES[datastream['id']]))
+                graph.add((self.EDGES[datastream['id']], self.EDGES.targetEnabled, Literal(datastream['settings'].get('com_adobe_target', {}).get('enabled', False),datatype=XSD.boolean)))
+                graph.add((self.EDGES[datastream['id']], self.EDGES.analyticsEnabled, Literal(datastream['settings'].get('com_adobe_analytics', {}).get('enabled', False),datatype=XSD.boolean)))
+                graph.add((self.EDGES[datastream['id']], self.EDGES.userAgent, Literal(datastream['settings'].get('user_agent_collection', {}).get('enabled', False),datatype=XSD.boolean)))
+                graph.add((self.EDGES[datastream['id']], self.EDGES.advertisingEnabled, Literal(datastream['settings'].get('com_adobe_advertising', {}).get('enabled', False),datatype=XSD.boolean)))
+                graph.add((self.EDGES[datastream['id']], self.EDGES.audienceEnabled, Literal(datastream['settings'].get('com_adobe_audiencemanager', {}).get('enabled', False),datatype=XSD.boolean)))
             self.global_graph = graph
             return self.global_graph
         else:
