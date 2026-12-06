@@ -35,7 +35,7 @@ class Edge:
         """
             This will instantiate the Edge class
             Arguments:
-                dataStreamId : REQUIRED : The datastream ID to be used.
+                dataStreamId : OPTIONAL : The datastream ID to be used.
                 server : OPTIONAL : If you have setup a CNAME
                 config : OPTIONAL : For Authenticated calls. ConnectObject or a dictionary with key similar to the aepp.config.config_object
                 version : OPTIONAL : If you want to change the version from v2 to v1 (client side)
@@ -88,7 +88,7 @@ class Edge:
             data['token'] = self.token
         return json.dumps(data,indent=2)
 
-    def __str__(self):
+    def __repr__(self):
         data = {
             "server":self.server,
             "endpoint":self.endpoint,
@@ -98,7 +98,7 @@ class Edge:
         }
         if self.authenticated:
             data['token'] = self.token
-        return json.dumps(data,indent=2)    
+        return json.dumps(data,indent=2)
 
     def interact(self,payload:dict=None,xdm:dict=None,data:dict=None,scopes:list=None,surfaces:list=None,params:dict=None,assuranceToken:str=None)->dict:
         """
