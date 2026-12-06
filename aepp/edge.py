@@ -254,9 +254,10 @@ class Edge:
             raise Exception("No datastreams found")
         datastreams = []
         for ds in res['_embedded']['records']:
-            ds_data = ds.get('data', {})
             if '_system' in ds:
-                ds_data['id'] = ds['_system'].get('id')
+                ds_data = {'id': ds['_system'].get('id'), **ds.get('data', {})}
+            else:
+                ds_data = ds.get('data', {})
             datastreams.append(ds_data)
         linkNext = res['_links'].get('next') if '_links' in res else None
         while linkNext is not None:
@@ -268,9 +269,10 @@ class Edge:
             if '_embedded' not in res:
                 break
             for ds in res['_embedded']['records']:
-                ds_data = ds.get('data', {})
                 if '_system' in ds:
-                    ds_data['id'] = ds['_system'].get('id')
+                    ds_data = {'id': ds['_system'].get('id'), **ds.get('data', {})}
+                else:
+                    ds_data = ds.get('data', {})
                 datastreams.append(ds_data)
             linkNext = res['_links'].get('next') if '_links' in res else None
         return datastreams
@@ -289,10 +291,10 @@ class Edge:
         privateHeader['Accept'] = 'application/json'
         res = self.connector.getData(endpoint, headers=privateHeader)
         if 'data' in res:
-            response = res['data']
             if '_system' in res.keys():
-                response['id'] = res['_system'].get('id')
-            return response
+                response = {'id':res['_system'].get('id'),**res['data']}
+                return response
+            return res['data']
         return res
 
     def createDatastream(self,name:str,
@@ -645,6 +647,9 @@ class Edge:
             }
         res = self.connector.postData(endpoint, data=payload, headers=privateHeader)
         if 'data' in res:
+            if '_system' in res.keys():
+                response = {'id':res['_system'].get('id'),**res['data']}
+                return response
             return res['data']
         return res
 
@@ -907,6 +912,9 @@ class Edge:
                 )
         res = self.connector.putData(endpoint, data=payload, headers=privateHeader)
         if 'data' in res:
+            if '_system' in res.keys():
+                response = {'id':res['_system'].get('id'),**res['data']}
+                return response
             return res['data']
         return res
 
