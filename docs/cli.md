@@ -598,6 +598,52 @@ Get Data Lake Zone credentials for the current sandbox.\
 Arguments:
 * `type` : (Optional) Credential type: 'user_drop_zone' (default) or 'dlz_destination'.
 
+#### get_landing_zone_tree
+Display the folder tree of an Azure Data Landing Zone as JSON. Leaf folders contain file counts, empty directories have a count of zero, and directory markers are not counted as files. Files at the container root are excluded.\
+Arguments:
+* `-t`, `--type` : Data Landing Zone type: `user_drop_zone` (default) or `dlz_destination`.
+
+```text
+get_landing_zone_tree
+get_landing_zone_tree --type dlz_destination
+```
+
+#### get_landing_zone_folder_infos
+Display the files directly within an Azure Data Landing Zone folder as JSON, including `path`, `name`, `size_bytes`, `size_mb`, and `last_modified`. Directory markers and files in subfolders are excluded. An empty folder returns `[]`.\
+Arguments:
+* `folder_path` : Optional folder path. Omit to list files at the container root.
+* `-t`, `--type` : Data Landing Zone type: `user_drop_zone` (default) or `dlz_destination`.
+
+```text
+get_landing_zone_folder_infos
+get_landing_zone_folder_infos "exports/monthly reports/" --type dlz_destination
+```
+
+#### download_landing_zone_file
+Stream a file from an Azure Data Landing Zone to disk. Existing destination files are replaced only after a complete download; failures are reported without replacing the original file. The destination directory must already exist.\
+Arguments:
+* `file_path` : REQUIRED : Blob path of the file to download.
+* `-t`, `--type` : Data Landing Zone type: `user_drop_zone` (default) or `dlz_destination`.
+* `-dp`, `--destination_path` : Optional local path including the filename. Defaults to the blob's filename in the current directory.
+
+```text
+download_landing_zone_file "exports/report.csv"
+download_landing_zone_file "exports/report.csv" --type dlz_destination --destination_path "C:\exports\report.csv"
+```
+
+#### upload_file_to_landing_zone
+Upload a local file to the `user_drop_zone` Azure Data Landing Zone and display the Azure upload response, including `etag` and `last_modified`. This command does not support `dlz_destination`.\
+Existing blobs at the destination path are **overwritten without a confirmation prompt**. The Azure client and local file are closed after success or failure.\
+Arguments:
+* `file_path` : REQUIRED : Local path of the file to upload.
+* `blob_file_path` : REQUIRED : Destination blob path, including the filename.
+
+```text
+upload_file_to_landing_zone "C:\imports\source file.csv" "incoming/source file.csv"
+```
+
+Quote local Windows paths to preserve backslashes, and quote any path containing spaces. Blob paths use `/` separators. These four commands require an active sandbox connection and an Azure-backed Data Landing Zone; errors are reported rather than shown as successful transfers.
+
 #### get_flows
 List flows in the current sandbox and export their definitions to CSV. By default, select source and destination flows with at least one run started in the last 24 hours. Name filtering is applied to the displayed and exported results, including flows beyond the first 100 results.\
 Arguments:

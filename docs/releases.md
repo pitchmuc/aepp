@@ -9,6 +9,10 @@ This page list all of the changes that came during the different release of the 
 * Add `Catalog.getFailedBatches` for failed-batch summaries. Preserve batch IDs in `getBatches` list output and support all output formats during pagination. [Catalog reference](./catalog.md#getbatches)
 * Add CLI `get_batches` and `get_batches_errors` with dataset filtering, grouped help and JSON exports. Batch-error exports retain the first 10 summaries. [Batch commands](./cli.md#get_batches)
 * Add mocked datastream and batch regression tests using anonymized API response fixtures.
+* Add `FlowService.getLandingZoneTree` and `getLandingZoneFolderInfos` for Azure Data Landing Zone folder trees and file details, using the new `azure-storage-blob` dependency. [Landing Zone reference](./flowservice.md#getlandingzonetree)
+* Add `FlowService.downloadLandingZoneFile`[Download reference](./flowservice.md#downloadlandingzonefile)
+* Add `uploadFileToLandingZone` for the `user_drop_zone`, [Upload reference](./flowservice.md#uploadfiletolandingzone)
+* Add CLI `get_landing_zone_tree`, `get_landing_zone_folder_infos`, `download_landing_zone_file` and `upload_file_to_landing_zone` [Landing Zone CLI](./cli.md#get_landing_zone_tree)
 
 ## version 0.6.2
 * Add 29 Python `AJO` Decisioning operations for decision items, item collections, selection strategies, eligibility rules, ranking formulas and Experience Decisioning placements.[AJO reference](./ajo.md#decisioning)

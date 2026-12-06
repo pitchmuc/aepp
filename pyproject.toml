@@ -37,7 +37,8 @@ dependencies = [
     "psycopg2-binary; sys_platform == 'linux'",
     "rdflib",
     "networkx",
-    "pygraphviz"
+    "pygraphviz",
+    "azure-storage-blob"
 ]
 
 [project.urls]

@@ -575,6 +575,35 @@ Arguments:
 * determineProperties : OPTIONAL : replace other parameter to auto-detect file properties.
 * preview : OPTIONAL : If you wish to see a preview of the file.
 
+#### getLandingZoneTree
+Return the folder tree of an Azure Data Landing Zone.\
+Leaf folders contain integer file counts; parent folders contain nested dictionaries. Directory markers are not counted as files, empty directories have a count of zero, and files at the container root are excluded.\
+Arguments:
+* dlz_type : OPTIONAL : The type of DLZ container, defaulting to "user_drop_zone"; can also be "dlz_destination".
+
+#### getLandingZoneFolderInfos
+Return information about the files directly within an Azure Data Landing Zone folder, excluding directory markers.\
+Each file contains `path`, `name`, `size_bytes`, `size_mb`, and `last_modified`.\
+Arguments:
+* dlz_type : OPTIONAL : The type of DLZ container, defaulting to "user_drop_zone"; can also be "dlz_destination".
+* folder_path : OPTIONAL : The folder path. An empty string (default) lists files at the container root.
+
+#### downloadLandingZoneFile
+Stream a file from an Azure Data Landing Zone to a local destination without buffering the entire blob in memory.\
+The download is written to a temporary file in the destination directory and replaces the destination only after completion. Errors propagate, existing destination contents remain unchanged on failure, and temporary files are removed. The destination directory must already exist.\
+Arguments:
+* dlz_type : OPTIONAL : The type of DLZ container, defaulting to "user_drop_zone"; can also be "dlz_destination".
+* file_path : REQUIRED : The blob path to download.
+* destination_path : OPTIONAL : The local path including the filename. Defaults to the blob's filename in the current directory.
+
+#### uploadFileToLandingZone
+Upload a local file to the "user_drop_zone" Azure Data Landing Zone.\
+An existing blob at the destination path is overwritten. The local file and Azure client are closed after success or failure, and errors propagate.\
+Returns the Azure SDK upload response dictionary, including `etag` and `last_modified`.\
+Arguments:
+* file_path : REQUIRED : The local path of the file to upload.
+* blob_file_path : REQUIRED : The destination blob path in the Data Landing Zone, including the filename.
+
 #### postFlowAction
 Define a flow action to realize.\
 Arguments:

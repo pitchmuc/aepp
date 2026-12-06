@@ -39,6 +39,13 @@ FLOW_COMMANDS = [
     "get_flow_partial_success",
 ]
 
+LANDING_ZONE_COMMANDS = [
+    "get_landing_zone_tree",
+    "get_landing_zone_folder_infos",
+    "download_landing_zone_file",
+    "upload_file_to_landing_zone",
+]
+
 DATASTREAM_COMMANDS = ["get_datastreams", "get_datastream"]
 BATCH_COMMANDS = ["get_batches", "get_batches_errors"]
 
@@ -86,7 +93,7 @@ def trend_figures(monkeypatch):
         plt.close(number)
 
 
-@pytest.mark.parametrize("command", QUERY_COMMANDS + FLOW_COMMANDS + DATASTREAM_COMMANDS + BATCH_COMMANDS + ["get_descriptor", "get_dataset", "get_snapshot_datasets", "extend_fieldgroup_classes", "get_last_audience_job", "activate_audiences", "activate_datasets"])
+@pytest.mark.parametrize("command", QUERY_COMMANDS + FLOW_COMMANDS + LANDING_ZONE_COMMANDS + DATASTREAM_COMMANDS + BATCH_COMMANDS + ["get_descriptor", "get_dataset", "get_snapshot_datasets", "extend_fieldgroup_classes", "get_last_audience_job", "activate_audiences", "activate_datasets"])
 def test_commands_require_login(shell, command, capsys):
     instance, service, output = shell
     instance.config = None
@@ -1792,13 +1799,116 @@ def test_flow_list_rejects_unknown_type(shell, flow_service, capsys):
     assert "invalid choice" in capsys.readouterr().err
 
 
-def test_flow_commands_have_grouped_and_detailed_help(shell, flow_service, capsys):
+def test_flow_and_landing_zone_commands_have_grouped_and_detailed_help(shell, flow_service, capsys):
     instance, service, output = shell
-    assert set(FLOW_COMMANDS) <= set(instance.get_grouped_commands()["Flows"])
-    for command in FLOW_COMMANDS:
+    commands = FLOW_COMMANDS + LANDING_ZONE_COMMANDS
+    assert set(commands) <= set(instance.get_grouped_commands()["Flows"])
+    for command in commands:
         instance.stdout = StringIO()
         instance.onecmd(f"help {command}")
         assert "Usage:" in instance.stdout.getvalue()
         instance.onecmd(f"{command} -h")
         assert f"usage: {command}" in capsys.readouterr().out
     cli.flowservice.FlowService.assert_not_called()
+
+
+@pytest.mark.parametrize("command,method,arguments,expected,result", [
+    ("get_landing_zone_tree", "getLandingZoneTree", "",
+     {"dlz_type": "user_drop_zone"}, {"folder": {"folder/empty": 0}}),
+    ("get_landing_zone_tree", "getLandingZoneTree", "--type dlz_destination",
+     {"dlz_type": "dlz_destination"}, {}),
+    ("get_landing_zone_folder_infos", "getLandingZoneFolderInfos", "",
+     {"dlz_type": "user_drop_zone", "folder_path": ""}, []),
+    ("get_landing_zone_folder_infos", "getLandingZoneFolderInfos", '"folder with spaces/" -t dlz_destination',
+     {"dlz_type": "dlz_destination", "folder_path": "folder with spaces/"},
+     [{"path": "folder with spaces/report.csv", "name": "report.csv", "size_bytes": 5,
+       "size_mb": 0.0, "last_modified": "2026-12-06T12:00:00+00:00"}]),
+])
+def test_landing_zone_listing_commands_forward_arguments_and_display_json(
+    shell, flow_service, command, method, arguments, expected, result
+):
+    instance, _, output = shell
+    getattr(flow_service, method).return_value = result
+
+    instance.onecmd(f"{command} {arguments}")
+
+    cli.flowservice.FlowService.assert_called_once_with(config=instance.config)
+    getattr(flow_service, method).assert_called_once_with(**expected)
+    assert json.loads(output.getvalue()) == result
+
+
+@pytest.mark.parametrize("arguments,expected,destination", [
+    ("exports/report.csv", {"dlz_type": "user_drop_zone", "file_path": "exports/report.csv",
+                            "destination_path": None}, "report.csv"),
+    (r'"exports/my report.csv" -t dlz_destination -dp "C:\exports\my report.csv"',
+     {"dlz_type": "dlz_destination", "file_path": "exports/my report.csv",
+      "destination_path": r"C:\exports\my report.csv"}, r"C:\exports\my report.csv"),
+])
+def test_landing_zone_download_forwards_paths_and_reports_success(
+    shell, flow_service, arguments, expected, destination
+):
+    instance, _, output = shell
+
+    instance.onecmd(f"download_landing_zone_file {arguments}")
+
+    flow_service.downloadLandingZoneFile.assert_called_once_with(**expected)
+    assert f"File downloaded to {destination}" in output.getvalue()
+    assert "(!) Error" not in output.getvalue()
+
+
+def test_landing_zone_upload_displays_azure_response_with_datetime(shell, flow_service):
+    instance, _, output = shell
+    flow_service.uploadFileToLandingZone.return_value = {
+        "etag": "azure-upload-etag", "last_modified": datetime(2026, 12, 6, tzinfo=timezone.utc),
+    }
+
+    instance.onecmd(r'upload_file_to_landing_zone "C:\imports\source file.csv" "incoming/source file.csv"')
+
+    flow_service.uploadFileToLandingZone.assert_called_once_with(
+        file_path=r"C:\imports\source file.csv", blob_file_path="incoming/source file.csv",
+    )
+    assert "azure-upload-etag" in output.getvalue()
+    assert "last_modified" in output.getvalue()
+    assert "File uploaded" in output.getvalue()
+    assert "(!) Error" not in output.getvalue()
+
+
+@pytest.mark.parametrize("command,method", [
+    ("get_landing_zone_tree", "getLandingZoneTree"),
+    ("get_landing_zone_folder_infos folder", "getLandingZoneFolderInfos"),
+    ("download_landing_zone_file exports/report.csv", "downloadLandingZoneFile"),
+    ("upload_file_to_landing_zone source.csv incoming/source.csv", "uploadFileToLandingZone"),
+])
+def test_landing_zone_failures_are_reported_without_success(
+    shell, flow_service, tmp_path, command, method
+):
+    instance, _, output = shell
+    getattr(flow_service, method).side_effect = RuntimeError("offline landing zone failure")
+
+    instance.onecmd(command)
+
+    text = output.getvalue()
+    assert "(!) Error: offline landing zone failure" in text
+    assert "File downloaded" not in text
+    assert "File uploaded" not in text
+    assert list(tmp_path.iterdir()) == []
+
+
+@pytest.mark.parametrize("command", [
+    "get_landing_zone_tree --type invalid",
+    "get_landing_zone_folder_infos --type invalid",
+    "download_landing_zone_file report.csv --type invalid",
+    "download_landing_zone_file",
+    "upload_file_to_landing_zone",
+    "upload_file_to_landing_zone source.csv",
+    "upload_file_to_landing_zone source.csv destination.csv --type dlz_destination",
+])
+def test_landing_zone_invalid_arguments_do_not_call_api(shell, flow_service, capsys, command):
+    instance, _, output = shell
+
+    instance.onecmd(command)
+
+    assert "error:" in capsys.readouterr().err
+    cli.flowservice.FlowService.assert_not_called()
+    assert "File downloaded" not in output.getvalue()
+    assert "File uploaded" not in output.getvalue()
