@@ -12,7 +12,10 @@ This page list all of the changes that came during the different release of the 
 * Add `FlowService.getLandingZoneTree` and `getLandingZoneFolderInfos` for Azure Data Landing Zone folder trees and file details, using the new `azure-storage-blob` dependency. [Landing Zone reference](./flowservice.md#getlandingzonetree)
 * Add `FlowService.downloadLandingZoneFile`[Download reference](./flowservice.md#downloadlandingzonefile)
 * Add `uploadFileToLandingZone` for the `user_drop_zone`, [Upload reference](./flowservice.md#uploadfiletolandingzone)
-* Add CLI `get_landing_zone_tree`, `get_landing_zone_folder_infos`, `download_landing_zone_file` and `upload_file_to_landing_zone` [Landing Zone CLI](./cli.md#get_landing_zone_tree)
+* Add CLI `get_landing_zone_tree`, `get_landing_zone_folder_infos`, `download_landing_zone_file` and `upload_file_to_landing_zone` [Landing Zone CLI](./cli.md#get_landing_zone_tree)\
+Patch: 
+* Fix handling of primary datasets in Edge datastreams within the knowledge graph, ensuring that only datasets marked as primary are linked as such.
+* Fix incorrect node building for Edge in KnowledgeGraph, ensuring that Edge nodes are correctly represented and linked within the graph.
 
 ## version 0.6.2
 * Add 29 Python `AJO` Decisioning operations for decision items, item collections, selection strategies, eligibility rules, ranking formulas and Experience Decisioning placements.[AJO reference](./ajo.md#decisioning)
