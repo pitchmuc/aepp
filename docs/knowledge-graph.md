@@ -371,15 +371,15 @@ The most relevant predicates used across the graph:
 | `AUDIENCES.usedIn` | a field path is used by an audience definition (`detail=True`) |
 | `AUDIENCES.behavior` | a field path is used by an audience definition (`detail=True`) and the behavior type, either `Profile-based`, `Event-based` or `Relationship-based` |
 | `EDGES.contains` | the Edges container contains datastream nodes |
-| `EDGES.description` | the datastream's description |
+| `EDGES.description` | the datastream's description (emitted only when present and non-empty) |
 | `EDGES.aepEnabled` | whether Adobe Experience Platform is enabled on the datastream (boolean) |
 | `EDGES.offer_decisionning` | whether Offer Decisioning is enabled (boolean; emitted only when AEP is enabled; spelling matches the implementation) |
 | `EDGES.edge_segmentation` | whether Edge Segmentation is enabled (boolean; emitted only when AEP is enabled) |
 | `EDGES.edge_destinations` | whether Edge Destinations are enabled (boolean; emitted only when AEP is enabled) |
 | `EDGES.dataset_id` | a configured event dataset ID as a literal, not a dataset URI |
 | `EDGES.catalog_entity` | links a datastream to a configured event dataset URI, `CATALOG[dataset_id]` |
-| `EDGES.primary_dataset` | the configured event dataset's primary flag (boolean literal attached to the datastream) |
-| `EDGES.flowId` | the configured event dataset's flow URI, `FLOWS[flow_id]`, stored as a literal, not an RDF link |
+| `EDGES.primary_dataset` | links a datastream to its primary configured event dataset URI, `CATALOG[dataset_id]` (emitted only when `primary` is `true`) |
+| `EDGES.flowId` | links a datastream to a configured event dataset's ingestion flow URI, `FLOWS[flow_id]` |
 | `EDGES.edge_entity` | links a configured ingestion flow URI to its datastream URI |
 | `EDGES.targetEnabled` | whether Adobe Target is enabled (boolean) |
 | `EDGES.analyticsEnabled` | whether Adobe Analytics is enabled (boolean) |
@@ -391,11 +391,11 @@ The most relevant predicates used across the graph:
 
 Datastream discovery is independent of the `hasdata`, `enabled` and `detail` filters. Those filters still control dataset/schema enrichment, so a datastream can reference dataset or flow nodes without their usual type, label or other metadata if they were excluded from that enrichment.
 
-When `EDGES.aepEnabled` is `true`, the graph adds the AEP-specific feature flags and iterates `settings.com_adobe_experience_platform.datasets.event` to add dataset IDs, dataset links, primary flags and flow references. Profile dataset settings are not included. The other service flags are emitted for every datastream, including when AEP is disabled.
+When `EDGES.aepEnabled` is `true`, the graph adds the AEP-specific feature flags and iterates `settings.com_adobe_experience_platform.datasets.event` to add dataset IDs, dataset links, primary dataset links and flow references. Profile dataset settings are not included. The other service flags are emitted for every datastream, including when AEP is disabled.
 
-Use `CATALOG.catalog_entity` to navigate from a datastream to a dataset, `CATALOG.edge_entity` for the reverse link, and `EDGES.edge_entity` to navigate from a flow to a datastream. A datastream's schema can be reached through the dataset's `XDM.implements` link when that dataset's schema metadata is present.
+Use `EDGES.catalog_entity` to navigate from a datastream to all configured event datasets, `EDGES.primary_dataset` to navigate directly to the primary event dataset, `CATALOG.edge_entity` for the reverse link, `EDGES.flowId` to navigate from a datastream to a flow, and `EDGES.edge_entity` for the reverse link from a flow to a datastream. A datastream's schema can be reached through the dataset's `XDM.implements` link when that dataset's schema metadata is present.
 
-`EDGES.dataset_id`, `EDGES.flowId` and `EDGES.primary_dataset` are literal values on the datastream node. For multiple event datasets, these values do not encode which primary flag or flow belongs to which dataset.
+`EDGES.dataset_id` is a literal value on the datastream node (kept alongside the `EDGES.catalog_entity` and `EDGES.primary_dataset` URI links).
 
 ### Mermaid Diagram 
 
@@ -478,7 +478,9 @@ graph TD
     Datastream -->|advertisingEnabled| BooleanValue
     Datastream -->|audienceEnabled| BooleanValue
     Datastream -->|dataset_id| DatasetId["Event dataset ID (literal)"]
-    Datastream -->|flowId| FlowURI["Flow URI (literal)"]
+    Datastream -->|catalog_entity| Dataset
+    Datastream -->|primary_dataset| Dataset
+    Datastream -->|flowId| FlowId
     
 ```
 
