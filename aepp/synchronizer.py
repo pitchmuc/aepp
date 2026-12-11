@@ -660,7 +660,7 @@ class Synchronizer:
                         res = t_fieldgroup.updateFieldGroup()
                         if '$id' not in res.keys():
                             if res["type"] == "http://ns.adobe.com/aep/errors/XDM-1406-422":
-                                t_fieldgroup.fieldGroup["properties"] = t_fieldgroup.fieldGroup["definitions"][next(iter(t_fieldgroup.dataType["definitions"].keys()))]["properties"]
+                                t_fieldgroup.fieldGroup["properties"] = t_fieldgroup.fieldGroup["definitions"][next(iter(t_fieldgroup.fieldGroup["definitions"].keys()))]["properties"]
                                 t_fieldgroup.fieldGroup.pop("allOf", None)
                                 t_fieldgroup.fieldGroup.pop("definitions", None)
                                 res = t_fieldgroup.updateFieldGroup()
