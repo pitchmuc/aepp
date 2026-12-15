@@ -423,6 +423,14 @@ class _ExtractionContext:
                 self._cache[key] = load()
             return self._cache[key]
 
+    def add_resource(self, key: str, resource: dict[str, Any]) -> None:
+        """Add a resource to an existing cached listing, deduplicating by $id."""
+        resource_id = resource['$id']
+        with self._lock:
+            resources = self._cache[key]
+            if not any(element.get('$id') == resource_id for element in resources):
+                resources.append(resource)
+
 
 def extractSandboxArtifact(
     sandbox: 'ConnectObject' = None,
@@ -507,7 +515,7 @@ def __extractClass__(classEl: str,folder: Union[str, Path] = None,sandbox: 'Conn
     try:
         myclass = [el for el in all_classes if el.get('$id','') == classEl or el.get('title','') == classEl or el.get('meta:altId') == classEl][0]
     except IndexError:
-        raise IndexError("The class you want to extract is not present in the sandbox or the id/name provided is not correct")
+        raise IndexError(f"The class '{classEl}' you want to extract is not present in the sandbox or the id/name provided is not correct")
     if not _context.claim('class', myclass['$id']):
         return
     if verbose:
@@ -546,7 +554,19 @@ def __extractDataType__(dataType: str,folder: Union[str, Path] = None,sandbox: '
     try:
         mydt = [el for el in all_dts if el.get('meta:altId','') == dataType or el.get('title','') == dataType or el.get('$id') == dataType][0]
     except IndexError:
-        raise IndexError("The data type you want to extract is not present in the sandbox or the id/name provided is not correct")
+        error_message = f"The data type '{dataType}' you want to extract is not present in the sandbox or the id/name provided is not correct"
+        if not dataType.startswith('https://ns.adobe.com/'):
+            raise IndexError(error_message)
+        mydt = sch.getDataType(dataType,full=False,xtype='xed')
+        if (
+            not isinstance(mydt, dict)
+            or not isinstance(mydt.get('$id'), str)
+            or not mydt['$id']
+            or mydt.get('definitions') is None
+        ):
+            raise IndexError(error_message)
+        cache_key = 'datatypes' if tenantId in mydt['$id'] else 'global_datatypes'
+        _context.add_resource(cache_key, mydt)
     if not _context.claim('datatype', mydt['$id']):
         return
     if verbose:
@@ -594,7 +614,19 @@ def __extractFieldGroup__(fieldGroup: str,folder: Union[str, Path] = None,sandbo
     try:
         myfg = [el for el in all_fgs if el.get('$id','') == fieldGroup or el.get('title','') == fieldGroup or el.get('meta:altId','') == fieldGroup][0]
     except IndexError:
-        raise IndexError("The field group you want to extract is not present in the sandbox or the id/name provided is not correct")
+        error_message = f"The field group '{fieldGroup}' you want to extract is not present in the sandbox or the id/name provided is not correct"
+        if not fieldGroup.startswith('https://ns.adobe.com/'):
+            raise IndexError(error_message)
+        myfg = sch.getFieldGroup(fieldGroup,full=False,xtype='xed')
+        if (
+            not isinstance(myfg, dict)
+            or not isinstance(myfg.get('$id'), str)
+            or not myfg['$id']
+            or myfg.get('definitions') is None
+        ):
+            raise IndexError(error_message)
+        cache_key = 'fieldgroups' if tenantId in myfg['$id'] else 'global_fieldgroups'
+        _context.add_resource(cache_key, myfg)
     if not _context.claim('fieldgroup', myfg['$id']):
         return
     if verbose:
@@ -639,7 +671,7 @@ def __extractSchema__(schemaEl: str,folder: Union[str, Path] = None,sandbox: 'Co
     try:
         myschema = [el for el in myschemas if el.get('$id','') == schemaEl or el.get('title','') == schemaEl or el.get('meta:altId') == schemaEl][0]
     except IndexError:
-        raise IndexError("The schema you want to extract is not present in the sandbox or the id/name provided is not correct")
+        raise IndexError(f"The schema '{schemaEl}' you want to extract is not present in the sandbox or the id/name provided is not correct")
     schema_id = myschema['$id']
     if _visited is not None and schema_id in _visited:
         return
@@ -720,7 +752,7 @@ def __extractDataset__(dataset: str,folder: Union[str, Path] = None,sandbox: 'Co
                 myDataset['unifiedTags'] = tag_names
             break
     if myDataset is None:
-        raise IndexError("The dataset you want to extract is not present in the sandbox or the id/name provided is not correct")
+        raise IndexError(f"The dataset '{dataset}' you want to extract is not present in the sandbox or the id/name provided is not correct")
     datasetPath = Path(folder) / 'dataset'
     if verbose:
         print(f"Extracting dataset {dataset}")
@@ -761,7 +793,7 @@ def __extractAudience__(audienceName: str = None,folder:Union[str, Path]=None, s
     try:
         myaudience = [el for el in audiences if el.get('name','') == audienceName or el.get('id','') == audienceName][0]
     except IndexError:
-        raise IndexError("The audience you want to extract is not present in the sandbox or the name/id provided is not correct")
+        raise IndexError("The audience '{audienceName}' you want to extract is not present in the sandbox or the name/id provided is not correct")
     if not _context.claim('audience', myaudience['id']):
         return
     myaudience = deepcopy(myaudience)

@@ -1,4 +1,5 @@
 import json
+from concurrent.futures import ThreadPoolExecutor
 from threading import Barrier
 from types import SimpleNamespace
 from unittest.mock import Mock
@@ -181,6 +182,215 @@ def test_extract_datatype_handles_circular_dependencies(tmp_path, extraction_api
     extraction_apis.schema_api.getDataTypes.assert_called_once()
     for title in ['first', 'second']:
         assert (tmp_path / 'datatype' / f'{title}.json').is_file()
+
+
+@pytest.mark.parametrize('namespace,cache_key,subfolder', [
+    ('tenant', 'datatypes', ''),
+    ('xdm', 'global_datatypes', 'global'),
+])
+def test_extract_datatype_caches_direct_lookup_and_aliases(
+    tmp_path, extraction_apis, namespace, cache_key, subfolder,
+):
+    definition = {
+        '$id': f'https://ns.adobe.com/{namespace}/datatypes/missing',
+        'meta:altId': f'_{namespace}.datatypes.missing',
+        'title': 'MissingDataType',
+        'definitions': {},
+    }
+    extraction_apis.schema_api.getDataTypes.return_value = []
+    extraction_apis.schema_api.getDataTypesGlobal.return_value = []
+    extraction_apis.schema_api.getDataType.return_value = definition
+    aliases = [definition[key] for key in ['$id', 'meta:altId', 'title']]
+    datatypemanager.DataTypeManager.return_value.dataTypes = dict.fromkeys(aliases)
+    context = aepp._ExtractionContext()
+
+    for alias in aliases:
+        aepp.__extractDataType__(
+            alias, tmp_path, extraction_apis.sandbox, _context=context,
+        )
+
+    assert context.get_cached(cache_key, lambda: pytest.fail('listing was not cached')) == [definition]
+    other_cache_key = 'global_datatypes' if cache_key == 'datatypes' else 'datatypes'
+    assert context.get_cached(other_cache_key, lambda: pytest.fail('listing was not cached')) == []
+    extraction_apis.schema_api.getDataTypes.assert_called_once()
+    extraction_apis.schema_api.getDataTypesGlobal.assert_called_once()
+    assert extraction_apis.schema_api.getDataType.call_count == 2
+    assert extraction_apis.schema_api.getDataType.call_args.kwargs['full'] == (namespace == 'xdm')
+    datatypemanager.DataTypeManager.assert_called_once()
+    saved = tmp_path / 'datatype' / subfolder / 'MissingDataType.json'
+    assert json.loads(saved.read_text()) == definition
+
+
+def test_extract_datatype_deduplicates_parallel_registrations(tmp_path, extraction_apis, monkeypatch):
+    definition = {
+        '$id': 'https://ns.adobe.com/tenant/datatypes/missing',
+        'meta:altId': '_tenant.datatypes.missing',
+        'title': 'MissingDataType',
+        'definitions': {},
+    }
+    extraction_apis.schema_api.getDataTypes.return_value = []
+    extraction_apis.schema_api.getDataType.return_value = definition
+    context = aepp._ExtractionContext()
+    add_resource = context.add_resource
+    workers_ready = Barrier(2)
+
+    def register_resource(key, resource):
+        workers_ready.wait(timeout=5)
+        add_resource(key, resource)
+
+    monkeypatch.setattr(context, 'add_resource', register_resource)
+
+    def extract(_):
+        aepp.__extractDataType__(
+            definition['$id'], tmp_path, extraction_apis.sandbox, _context=context,
+        )
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        list(pool.map(extract, range(2)))
+
+    assert context.get_cached('datatypes', lambda: pytest.fail('listing was not cached')) == [definition]
+    datatypemanager.DataTypeManager.assert_called_once()
+    assert extraction_apis.schema_api.getDataType.call_count == 3
+    assert json.loads((tmp_path / 'datatype' / 'MissingDataType.json').read_text()) == definition
+
+
+@pytest.mark.parametrize('response', [
+    None,
+    {'status': 404, 'title': 'Not Found'},
+    {'definitions': {}},
+    {'$id': '', 'definitions': {}},
+    {'$id': 42, 'definitions': {}},
+    {'$id': 'https://ns.adobe.com/tenant/datatypes/missing'},
+])
+def test_extract_datatype_does_not_cache_invalid_direct_lookup(tmp_path, extraction_apis, response):
+    resource_id = 'https://ns.adobe.com/tenant/datatypes/missing'
+    extraction_apis.schema_api.getDataTypes.return_value = []
+    extraction_apis.schema_api.getDataType.return_value = response
+    context = aepp._ExtractionContext()
+
+    with pytest.raises(IndexError, match=resource_id):
+        aepp.__extractDataType__(
+            resource_id, tmp_path, extraction_apis.sandbox, _context=context,
+        )
+
+    assert context.get_cached('datatypes', lambda: pytest.fail('listing was not cached')) == []
+    assert context.get_cached('global_datatypes', lambda: pytest.fail('listing was not cached')) == []
+    assert context.claim('datatype', resource_id)
+    datatypemanager.DataTypeManager.assert_not_called()
+    assert not list(tmp_path.rglob('*.json'))
+
+
+def test_extract_datatype_rejects_unknown_name(tmp_path, extraction_apis):
+    with pytest.raises(IndexError, match='UnknownDataType'):
+        aepp.__extractDataType__('UnknownDataType', tmp_path, extraction_apis.sandbox)
+
+    extraction_apis.schema_api.getDataType.assert_not_called()
+
+
+@pytest.mark.parametrize('namespace,cache_key,subfolder', [
+    ('tenant', 'fieldgroups', ''),
+    ('xdm', 'global_fieldgroups', 'global'),
+])
+def test_extract_fieldgroup_caches_direct_lookup_and_aliases(
+    tmp_path, extraction_apis, namespace, cache_key, subfolder,
+):
+    definition = {
+        '$id': f'https://ns.adobe.com/{namespace}/fieldgroups/missing',
+        'meta:altId': f'_{namespace}.fieldgroups.missing',
+        'title': 'MissingFieldGroup',
+        'definitions': {},
+    }
+    extraction_apis.schema_api.getFieldGroups.return_value = []
+    extraction_apis.schema_api.getFieldGroupsGlobal.return_value = []
+    extraction_apis.schema_api.getFieldGroup.return_value = definition
+    context = aepp._ExtractionContext()
+
+    for key in ['$id', 'meta:altId', 'title']:
+        aepp.__extractFieldGroup__(
+            definition[key], tmp_path, extraction_apis.sandbox, _context=context,
+        )
+
+    assert context.get_cached(cache_key, lambda: pytest.fail('listing was not cached')) == [definition]
+    other_cache_key = 'global_fieldgroups' if cache_key == 'fieldgroups' else 'fieldgroups'
+    assert context.get_cached(other_cache_key, lambda: pytest.fail('listing was not cached')) == []
+    extraction_apis.schema_api.getFieldGroups.assert_called_once()
+    extraction_apis.schema_api.getFieldGroupsGlobal.assert_called_once()
+    assert extraction_apis.schema_api.getFieldGroup.call_count == 2
+    for call in extraction_apis.schema_api.getFieldGroup.call_args_list:
+        assert call.args == (definition['$id'],)
+        assert call.kwargs == {'full': False, 'xtype': 'xed'}
+    fieldgroupmanager.FieldGroupManager.assert_called_once()
+    saved = tmp_path / 'fieldgroup' / subfolder / 'MissingFieldGroup.json'
+    assert json.loads(saved.read_text()) == definition
+    assert (tmp_path / 'datatype' / 'DataType.json').is_file()
+
+
+def test_extract_fieldgroup_deduplicates_parallel_registrations(tmp_path, extraction_apis, monkeypatch):
+    definition = {
+        '$id': 'https://ns.adobe.com/tenant/fieldgroups/missing',
+        'title': 'MissingFieldGroup',
+        'definitions': {},
+    }
+    extraction_apis.schema_api.getFieldGroups.return_value = []
+    extraction_apis.schema_api.getFieldGroup.return_value = definition
+    context = aepp._ExtractionContext()
+    add_resource = context.add_resource
+    workers_ready = Barrier(2)
+
+    def register_resource(key, resource):
+        workers_ready.wait(timeout=5)
+        add_resource(key, resource)
+
+    monkeypatch.setattr(context, 'add_resource', register_resource)
+
+    def extract(_):
+        aepp.__extractFieldGroup__(
+            definition['$id'], tmp_path, extraction_apis.sandbox, _context=context,
+        )
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        list(pool.map(extract, range(2)))
+
+    assert context.get_cached('fieldgroups', lambda: pytest.fail('listing was not cached')) == [definition]
+    fieldgroupmanager.FieldGroupManager.assert_called_once()
+    assert extraction_apis.schema_api.getFieldGroup.call_count == 3
+    assert json.loads((tmp_path / 'fieldgroup' / 'MissingFieldGroup.json').read_text()) == definition
+
+
+@pytest.mark.parametrize('response', [
+    None,
+    {'status': 404, 'title': 'Not Found'},
+    {'definitions': {}},
+    {'$id': '', 'definitions': {}},
+    {'$id': 42, 'definitions': {}},
+    {'$id': 'https://ns.adobe.com/tenant/fieldgroups/missing'},
+])
+def test_extract_fieldgroup_does_not_cache_invalid_direct_lookup(tmp_path, extraction_apis, response):
+    resource_id = 'https://ns.adobe.com/tenant/fieldgroups/missing'
+    extraction_apis.schema_api.getFieldGroups.return_value = []
+    extraction_apis.schema_api.getFieldGroup.return_value = response
+    context = aepp._ExtractionContext()
+
+    with pytest.raises(IndexError, match=resource_id):
+        aepp.__extractFieldGroup__(
+            resource_id, tmp_path, extraction_apis.sandbox, _context=context,
+        )
+
+    extraction_apis.schema_api.getFieldGroup.assert_called_once_with(
+        resource_id, full=False, xtype='xed',
+    )
+    assert context.get_cached('fieldgroups', lambda: pytest.fail('listing was not cached')) == []
+    assert context.get_cached('global_fieldgroups', lambda: pytest.fail('listing was not cached')) == []
+    assert context.claim('fieldgroup', resource_id)
+    fieldgroupmanager.FieldGroupManager.assert_not_called()
+    assert not list(tmp_path.rglob('*.json'))
+
+
+def test_extract_fieldgroup_rejects_unknown_name(tmp_path, extraction_apis):
+    with pytest.raises(IndexError, match='UnknownFieldGroup'):
+        aepp.__extractFieldGroup__('UnknownFieldGroup', tmp_path, extraction_apis.sandbox)
+
+    extraction_apis.schema_api.getFieldGroup.assert_not_called()
 
 
 def test_extract_mergepolicy_shares_schema_and_preserves_cached_datasets(tmp_path, extraction_apis, monkeypatch):
