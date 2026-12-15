@@ -97,7 +97,11 @@ aepp.extractSandboxArtifact(
 Shared dependencies are extracted once per call, even when referenced by different
 names or IDs or reached by parallel workers. Recursive references to resources
 already being extracted are skipped. Resource listings are also cached for that
-call. A new call starts fresh and can overwrite previously exported files.
+call. If a data type or field group is missing from those listings, extraction
+attempts a direct lookup for Adobe namespace URLs (`https://ns.adobe.com/`).
+Successfully retrieved resources are added to the appropriate cached listing so
+their IDs, alternate IDs, and titles resolve on subsequent references. A new call
+starts fresh and can overwrite previously exported files.
 
 
 ## Using the local storage
