@@ -2051,7 +2051,7 @@ class ServiceShell(cmd.Cmd):
         Get the list of paths used in audience definitions.
         """
         parser = argparse.ArgumentParser(prog="extract_audience_paths",description='Get the list of paths used in audience definitions',add_help=True)
-        parser.add_argument("audience",description="Audience ID or audience name to get paths for",type=str)
+        parser.add_argument("audience",help="Audience ID or audience name to get paths for",type=str)
         parser.add_argument("-r","--recursive",help="Boolean. Get paths recursively from segment references. Default False. Possible values: True, False",default=False,type=str2bool)
         try:
             from aepp import segmentation
