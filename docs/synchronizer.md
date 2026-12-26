@@ -79,7 +79,9 @@ They will not be synchronized with that method.\
    * component : name of the component that caused the issue
    * type : original type of the component (e.g. "schema", "dataset"). A schema can have an issue related to a FieldGroup or a DataType, however, the schema will be the component that will be tracked in the issue and the type will be "schema" with the details of the error in the error message. 
    * error : error message
-  
+
+The CLI `sync_all` command reports the recorded issues and their details instead of printing an unconditional success message when synchronization is incomplete.
+
 Arguments:
 * force : OPTIONAL : if True, it will force the synchronization of the components even if they already exist in the target sandbox. Works for Schema, FieldGroup, DataType and Class.
 * verbose : OPTIONAL : if True, it will print the details of the synchronization process
