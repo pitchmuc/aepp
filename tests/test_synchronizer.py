@@ -1,10 +1,11 @@
+import json
 from types import SimpleNamespace
 from unittest.mock import Mock
 
 import pandas as pd
 import pytest
 
-from aepp import classmanager, fieldgroupmanager, identity, schema, schemamanager, synchronizer
+from aepp import catalog, classmanager, fieldgroupmanager, identity, schema, schemamanager, synchronizer
 
 
 @pytest.fixture
@@ -236,3 +237,61 @@ def test_identity_descriptor_sync_reuses_existing_descriptors(identity_sync):
         assert identity_sync.sync.__syncDescriptor__(identity_sync.base_schema, manager) == [existing]
         manager.createDescriptor.assert_not_called()
         identity_sync.connections[target].createIdentity.assert_not_called()
+
+@pytest.mark.parametrize('force', [False, True])
+def test_sync_all_creates_missing_dataset_with_existing_schema(monkeypatch, tmp_path, force):
+    schema_dir = tmp_path / 'schema'
+    dataset_dir = tmp_path / 'dataset'
+    schema_dir.mkdir()
+    dataset_dir.mkdir()
+    source_schema = {'title': 'Orders', '$id': 'source/schema'}
+    source_dataset = {'name': 'Orders dataset', 'schemaRef': {'id': 'source/schema'}}
+    (schema_dir / 'orders.json').write_text(json.dumps(source_schema), encoding='utf-8')
+    (dataset_dir / 'orders.json').write_text(json.dumps(source_dataset), encoding='utf-8')
+
+    sync = synchronizer.Synchronizer.__new__(synchronizer.Synchronizer)
+    sync.baseConfig = None
+    sync.baseSandbox = 'source'
+    sync.localfolder = [tmp_path]
+    sync.schemaFolder = [schema_dir]
+    sync.datasetFolder = [dataset_dir]
+    sync.identityFolder = [tmp_path / 'identity']
+    sync.dict_tag_name_id = {}
+    sync.dict_targetsConfig = {'target': 'target'}
+    sync.flush_cache()
+
+    source_manager = SimpleNamespace(title='Orders', id='source/schema')
+    manager_factory = Mock(return_value=source_manager)
+    monkeypatch.setattr(schemamanager, 'SchemaManager', manager_factory)
+    target_manager = SimpleNamespace(id='target/schema')
+
+    def sync_schema(manager, **kwargs):
+        assert manager is source_manager
+        sync.dict_targetComponents['target']['schema']['Orders'] = target_manager
+
+    sync_schema_mock = Mock(side_effect=sync_schema)
+    monkeypatch.setattr(sync, '__syncSchema__', sync_schema_mock)
+    target_schema = Mock()
+    target_schema.data.schemas_altId = {'Orders': 'target:orders'}
+    target_schema.data.schemas_id = {'Orders': 'target/schema'}
+    monkeypatch.setattr(schema, 'Schema', Mock(return_value=target_schema))
+    created_dataset = {'name': 'Orders dataset', 'id': 'target-dataset'}
+    target_catalog = Mock()
+    target_catalog.getDataSets.side_effect = [[], [created_dataset]]
+    monkeypatch.setattr(catalog, 'Catalog', Mock(return_value=target_catalog))
+
+    sync.syncAll(force=force)
+
+    assert sync.syncIssues == []
+    target_catalog.createDataSet.assert_called_once_with(
+        name='Orders dataset', schemaId='target/schema', unifiedTags=[],
+    )
+    assert sync.dict_targetComponents['target']['datasets']['Orders dataset'] == {
+        'target-dataset': created_dataset,
+    }
+    assert sync_schema_mock.call_count == (2 if force else 1)
+    if force:
+        manager_factory.assert_called_with(
+            'source/schema', config=None, localFolder=[tmp_path], sandbox='source',
+        )
+        sync_schema_mock.assert_called_with(source_manager, verbose=False, force=True)

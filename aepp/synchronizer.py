@@ -1344,8 +1344,8 @@ class Synchronizer:
                     if force == True:
                         if verbose:
                             print(f"related schema '{base_dataset_related_schemaName}' does exist in target {target}, checking it")
+                        baseSchemaManager = schemamanager.SchemaManager(base_dataset_related_schemaId,config=self.baseConfig,localFolder=self.localfolder,sandbox=self.baseSandbox)
                         self.__syncSchema__(baseSchemaManager,verbose=verbose,force=force)
-                        target_schema = self.dict_targetComponents[target]['schema'][base_dataset_related_schemaName]
                     if base_dataset_related_schemaName in self.dict_targetComponents[target]['schema'].keys():
                         target_schema = self.dict_targetComponents[target]['schema'][base_dataset_related_schemaName]
                         targetSchemaId = target_schema.id
