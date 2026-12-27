@@ -1,11 +1,18 @@
+<<<<<<< HEAD
 import json
+=======
+>>>>>>> 924c018bb9d3b9a1b24429220c489c7d4c45079e
 from types import SimpleNamespace
 from unittest.mock import Mock
 
 import pandas as pd
 import pytest
 
+<<<<<<< HEAD
 from aepp import catalog, classmanager, fieldgroupmanager, identity, schema, schemamanager, synchronizer
+=======
+from aepp import classmanager, fieldgroupmanager, identity, schema, schemamanager, synchronizer
+>>>>>>> 924c018bb9d3b9a1b24429220c489c7d4c45079e
 
 
 @pytest.fixture
@@ -236,6 +243,7 @@ def test_identity_descriptor_sync_reuses_existing_descriptors(identity_sync):
 
         assert identity_sync.sync.__syncDescriptor__(identity_sync.base_schema, manager) == [existing]
         manager.createDescriptor.assert_not_called()
+<<<<<<< HEAD
         identity_sync.connections[target].createIdentity.assert_not_called()
 
 @pytest.mark.parametrize('force', [False, True])
@@ -295,3 +303,6 @@ def test_sync_all_creates_missing_dataset_with_existing_schema(monkeypatch, tmp_
             'source/schema', config=None, localFolder=[tmp_path], sandbox='source',
         )
         sync_schema_mock.assert_called_with(source_manager, verbose=False, force=True)
+=======
+        identity_sync.connections[target].createIdentity.assert_not_called()
+>>>>>>> 924c018bb9d3b9a1b24429220c489c7d4c45079e
