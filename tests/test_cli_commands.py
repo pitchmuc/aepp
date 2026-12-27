@@ -1912,3 +1912,27 @@ def test_landing_zone_invalid_arguments_do_not_call_api(shell, flow_service, cap
     cli.flowservice.FlowService.assert_not_called()
     assert "File downloaded" not in output.getvalue()
     assert "File uploaded" not in output.getvalue()
+
+
+@pytest.mark.parametrize('issues', [[], [
+    {'component': 'Orders dataset', 'type': 'dataset', 'error': 'Dataset creation failed'},
+]])
+def test_sync_all_reports_recorded_issues(shell, monkeypatch, issues):
+    instance, _, output = shell
+    sync = Mock(syncIssues=issues)
+    factory = Mock(return_value=sync)
+    monkeypatch.setattr(cli.synchronizer, 'Synchronizer', factory)
+
+    instance.onecmd('sync_all --targets target --localfolder extraction --force True')
+
+    factory.assert_called_once_with(
+        config=instance.config, targets=['target'], localFolder=['extraction'],
+    )
+    sync.syncAll.assert_called_once_with(verbose=True, force=True)
+    if issues:
+        assert 'Sync completed with 1 issue(s).' in output.getvalue()
+        assert 'Orders dataset' in output.getvalue()
+        assert 'Dataset creation failed' in output.getvalue()
+        assert 'Sync completed!' not in output.getvalue()
+    else:
+        assert 'Sync completed!' in output.getvalue()

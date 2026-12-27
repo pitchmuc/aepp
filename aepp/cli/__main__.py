@@ -3719,7 +3719,12 @@ class ServiceShell(cmd.Cmd):
                 localFolder=args.localfolder)
             console.print("Starting Sync...", style="blue")
             synchronizor.syncAll(verbose=args.verbose,force=args.force)
-            console.print("Sync completed!", style="green")
+            if synchronizor.syncIssues:
+                console.print(f"Sync completed with {len(synchronizor.syncIssues)} issue(s).", style="yellow")
+                for issue in synchronizor.syncIssues:
+                    console.print(f"{issue['type']} '{issue['component']}': {issue['error']}", style="red", markup=False)
+            else:
+                console.print("Sync completed!", style="green")
         except SystemExit:
             return
         except Exception as e:
